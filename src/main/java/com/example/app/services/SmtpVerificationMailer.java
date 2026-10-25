@@ -11,15 +11,19 @@ public class SmtpVerificationMailer implements VerificationMailerRepository {
     private final JavaMailSender sender;
     private final String from;
     
-    public SmtpVerificationMailer(JavaMailSender sender, @Value("${app.mail.from}") String from) {
-        this.sender=sender; this.from=from;
+    public SmtpVerificationMailer(
+        JavaMailSender sender,
+        @Value("${app.mail.from}") String from
+    ) {
+        this.sender=sender;
+        this.from=from;
     }
     
     @Override public void send(
         String email,
         String code
     ) {
-        var message=new SimpleMailMessage();
+        var message = new SimpleMailMessage();
 
         message.setFrom(from); message.setTo(email);
 
@@ -29,7 +33,7 @@ public class SmtpVerificationMailer implements VerificationMailerRepository {
         try {
             sender.send(message);
         } catch (org.springframework.mail.MailException e) {
-            throw new DeliveryException();
+            throw new DeliveryException(e);
         }
     }
 }

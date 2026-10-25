@@ -1,6 +1,8 @@
 package com.example.app.exceptions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.log4j.Log4j2;
+
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.*;
@@ -11,6 +13,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.dao.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
+
+@Log4j2
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     @ExceptionHandler(
@@ -82,7 +86,7 @@ public class GlobalExceptionHandler {
         RuntimeException e,
         HttpServletRequest r
     ) {
-        return error(403,e.getMessage(),r);
+        return error(403, e.getMessage(), r);
     }
     
     @ExceptionHandler(
@@ -96,7 +100,7 @@ public class GlobalExceptionHandler {
         RuntimeException e,
         HttpServletRequest r
     ) {
-        return error(400,e.getMessage(),r);
+        return error(400, e.getMessage(), r);
     }
     
     @ExceptionHandler(
@@ -143,6 +147,7 @@ public class GlobalExceptionHandler {
         RuntimeException e,
         HttpServletRequest r
     ) {
+        log.error("Service unavailable: {}", r.getRequestURI(), e);
         return error(503,"Service temporarily unavailable", r);
     }
     

@@ -4,9 +4,12 @@ spring:
 
   mail:
     properties:
-      mail.smtp.auth: true
-      mail.smtp.starttls.enable: true
-      mail.smtp.starttls.required: true
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
 
 springdoc:
   api-docs:
@@ -17,4 +20,6 @@ springdoc:
 logging:
   level:
     root: INFO
-    com.example.app: INFO
+    com:
+      example:
+        app: INFO

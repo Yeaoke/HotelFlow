@@ -19,6 +19,12 @@ public final class SecurityErrors {
 
         response.setCharacterEncoding("UTF-8");
 
-        JSON.writeValue(response.getWriter(),java.util.Map.of("timestamp",Instant.now().toString(), "status",status,"error",org.springframework.http.HttpStatus.valueOf(status).getReasonPhrase(), "message",message,"path",path));
+        JSON.writeValue(
+            response.getWriter(),
+            java.util.Map.of("timestamp",Instant.now().toString(),
+            "status",status,"error",
+            org.springframework.http.HttpStatus.valueOf(status).getReasonPhrase(),
+            "message",message,"path",path)
+        );
     }
 }

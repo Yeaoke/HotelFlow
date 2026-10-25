@@ -14,33 +14,61 @@ import java.io.IOException;
 import java.util.UUID;
 @Component @RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
+
     private final JwtService jwt;
+
     private final AccessTokenService access;
-    @Override protected boolean shouldNotFilter(HttpServletRequest request) {
+
+    @Override protected boolean shouldNotFilter(
+        HttpServletRequest request
+    ) {
         return "POST".equals(request.getMethod()) && java.util.Set.of(
-            "/api/auth/login","/api/auth/register","/api/auth/register/verify",
-            "/api/auth/register/resend","/api/auth/refresh").contains(request.getServletPath());
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/register/verify",
+            "/api/auth/register/resend",
+            "/api/auth/refresh"
+        ).contains(request.getServletPath());
     }
-    @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)
+
+    @Override
+    protected void doFilterInternal(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        FilterChain chain
+    )
             throws IOException,ServletException {
-        String header=request.getHeader("Authorization");
-        if (header==null) { chain.doFilter(request,response); return; }
+        String header = request.getHeader("Authorization");
+
+        if (header == null) {
+            chain.doFilter(request,response);
+            return;
+        }
+
         try {
-            if (!header.regionMatches(true,0,"Bearer ",0,7)) throw new IllegalArgumentException();
-            String token=header.substring(7).trim();
-            var claims=jwt.parse(token,"access");
-            var user=access.authenticate(token,UUID.fromString(claims.get("sid",String.class)),UUID.fromString(claims.getSubject()));
-            var auth=new UsernamePasswordAuthenticationToken(user,null,user.getAuthorities());
+            if (!header.regionMatches(true,0,"Bearer ",0,7)) {
+                throw new IllegalArgumentException();
+            }
+            String token = header.substring(7).trim();
+            
+            var claims = jwt.parse(token,"access");
+            
+            var user = access.authenticate(token,UUID.fromString(claims.get("sid",String.class)), UUID.fromString(claims.getSubject()));
+            
+            var auth = new UsernamePasswordAuthenticationToken(user,null,user.getAuthorities());
             auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            var context=SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(auth); SecurityContextHolder.setContext(context);
+            
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(auth);
+
+            SecurityContextHolder.setContext(context);
         } catch (JwtException | IllegalArgumentException | AuthenticationException e) {
             SecurityContextHolder.clearContext();
             com.example.app.security.SecurityErrors.write(response,401,"Authentication required",request.getRequestURI());
             return;
         } catch (org.springframework.dao.DataAccessException e) {
             SecurityContextHolder.clearContext();
-            com.example.app.security.SecurityErrors.write(response,503,"Authentication service unavailable",request.getRequestURI());
+            com.example.app.security.SecurityErrors.write(response,503,"Authentication service unavailable", request.getRequestURI());
             return;
         }
         chain.doFilter(request,response);
