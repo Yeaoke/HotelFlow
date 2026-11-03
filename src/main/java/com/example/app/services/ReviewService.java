@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.dto.review.input.ReviewRequest;
 import com.example.app.dto.review.output.ReviewResponse;
 import com.example.app.exceptions.*;
@@ -11,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.*;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class ReviewService {
 
     private final ReviewRepository reviews;
@@ -69,9 +72,9 @@ public class ReviewService {
         UUID reviewId,
         UUID userId
     ) {
-        owned(reservationId,userId,true);
+        owned(reservationId, userId, true);
 
-        Review review = reviews.findByIdAndReservationId(reviewId,reservationId)
+        Review review = reviews.findByIdAndReservationId(reviewId, reservationId)
                     .orElseThrow(()->new ReviewNotFoundException("Review not found for this reservation"));
 
         reviews.delete(review);
@@ -82,7 +85,7 @@ public class ReviewService {
         boolean lock
     ) {
         Reservation r = (lock?reservations.findByIdForUpdate(id):reservations.findById(id))
-                    .orElseThrow(()->new ReservationNotFoundException("Reservation not found"));
+                    .orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
 
         if (!r.getUserId().equals(userId)) {
             throw new AccessDeniedException("Reservation belongs to another user");

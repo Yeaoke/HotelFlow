@@ -17,6 +17,7 @@ public final class RoomMapper {
             r.getHasInternet(),
             r.getHasKitchen(),
             r.getHasAirCon(),
+            r.getHasWifi(),
             r.getPrice(),
             r.getLatitude(),
             r.getLongitude()
@@ -30,6 +31,7 @@ public final class RoomMapper {
         r.setHasKitchen(d.hasKitchen());
         r.setHasInternet(d.hasInternet());
         r.setHasAirCon(d.hasAirCon());
+        r.setHasWifi(d.hasWifi());
         r.setPrice(d.price());
         r.setLatitude(d.latitude());
         r.setLongitude(d.longitude());

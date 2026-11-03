@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.exceptions.RateLimitException;
 import com.example.app.repos.main.VerificationMailerRepository;
 
@@ -11,15 +12,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+
 @Service
 public class OtpService {
 
     private final StringRedisTemplate redis;
-    
     private final VerificationMailerRepository mailer;
-
     private final byte[] pepper;
-
     private final SecureRandom random = new SecureRandom();
 
     private static final DefaultRedisScript<Long> ISSUE = new DefaultRedisScript<>(
@@ -38,7 +37,7 @@ public class OtpService {
         Long.class
     );
     
-    private static final DefaultRedisScript<Long> VERIFY=new DefaultRedisScript<>(
+    private static final DefaultRedisScript<Long> VERIFY = new DefaultRedisScript<>(
         """
             local digest=redis.call('HGET',KEYS[1],'digest')
             if not digest then return 0 end
@@ -70,7 +69,13 @@ public class OtpService {
         String code = String.format(Locale.ROOT,"%06d",random.nextInt(1_000_000));
         String key = "otp:" + userId;
 
-        Long allowed=redis.execute(ISSUE,List.of(key, "otp:cooldown:" + userId, "otp:email:"  +digest(email.toLowerCase(Locale.ROOT)), "otp:ip:" + digest(ip)), digest(userId + ":" + code));
+        Long allowed = redis.execute(
+            ISSUE,
+            List.of(key, "otp:cooldown:" + userId, "otp:email:" + digest(email.toLowerCase(Locale.ROOT)),
+            "otp:ip:" + digest(ip)),
+            digest(userId + ":" + code)
+        );
+        
         if (!Long.valueOf(1).equals(allowed)) {
             throw new RateLimitException();
         }
@@ -91,7 +96,11 @@ public class OtpService {
             return false;
         }
 
-        return Long.valueOf(1).equals(redis.execute(VERIFY, List.of("otp:" + userId), digest(userId + ":" + code)));
+        return Long.valueOf(1).equals(redis.execute(
+                                            VERIFY,
+                                            List.of("otp:" + userId),
+                                            digest(userId + ":" + code))
+                                        );
     }
     private String digest(
         String value

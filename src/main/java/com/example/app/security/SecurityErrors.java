@@ -1,11 +1,13 @@
 package com.example.app.security;
+
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 public final class SecurityErrors {
     
-    private static final ObjectMapper JSON=new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper();
     
     private SecurityErrors() {}
     

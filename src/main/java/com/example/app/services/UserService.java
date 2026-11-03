@@ -60,7 +60,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public UserInfoResponse getUserProfile(UUID userId) {
+    public UserInfoResponse getUserProfile(
+        UUID userId
+    ) {
         validateUserId(userId);
 
         User user = findUserOrThrow(userId);
@@ -99,7 +101,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public User getUserByUsername(String username) {
+    public User getUserByUsername(
+        String username
+    ) {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException(
                 "Username can't be null or blank"
@@ -113,7 +117,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public boolean existsByUsername(String username) {
+    public boolean existsByUsername(
+        String username
+    ) {
         if (username == null || username.isBlank()) {
             return false;
         }
@@ -122,7 +128,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public boolean existsByEmail(String email) {
+    public boolean existsByEmail(
+        String email
+    ) {
         if (email == null || email.isBlank()) {
             return false;
         }
@@ -130,14 +138,18 @@ public class UserService {
         return userRepository.existsByEmail(email);
     }
 
-    private User findUserOrThrow(UUID userId) {
+    private User findUserOrThrow(
+        UUID userId
+    ) {
         return userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException(
                 "User not found with id: " + userId
             ));
     }
 
-    private UserInfoResponse toUserInfoResponse(User user) {
+    private UserInfoResponse toUserInfoResponse(
+        User user
+    ) {
         return new UserInfoResponse(
             user.getId(),
             user.getFirstname(),
@@ -148,7 +160,9 @@ public class UserService {
         );
     }
 
-    private void validateUserId(UUID userId) {
+    private void validateUserId(
+        UUID userId
+    ) {
         if (userId == null) {
             throw new UserNotFoundException(
                 "User id can't be null"

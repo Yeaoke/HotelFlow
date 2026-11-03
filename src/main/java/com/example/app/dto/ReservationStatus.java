@@ -1,4 +1,8 @@
 package com.example.app.dto;
+
 public enum ReservationStatus {
-    PENDING, APPROVED, CANCELED, COMPLETED
+    PENDING,
+    APPROVED,
+    CANCELED,
+    COMPLETED
 }

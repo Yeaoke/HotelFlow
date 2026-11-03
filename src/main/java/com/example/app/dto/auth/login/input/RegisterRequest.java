@@ -1,5 +1,7 @@
 package com.example.app.dto.auth.login.input;
+
 import jakarta.validation.constraints.*;
+
 public record RegisterRequest(
     @NotBlank
     @Pattern(regexp="[A-Za-z0-9_.-]{3,64}")

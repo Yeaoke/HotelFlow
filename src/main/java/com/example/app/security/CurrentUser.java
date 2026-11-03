@@ -1,8 +1,10 @@
 package com.example.app.security;
+
 import java.util.UUID;
 import com.example.app.models.main.User;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+
 public final class CurrentUser {
     
     private CurrentUser() {}

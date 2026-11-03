@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.exceptions.RateLimitException;
 import com.example.app.security.jwt.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -6,7 +7,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import java.util.List;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class AuthRateLimiter {
 
     private final StringRedisTemplate redis;

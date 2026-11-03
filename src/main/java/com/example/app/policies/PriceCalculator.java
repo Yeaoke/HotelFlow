@@ -1,6 +1,8 @@
 package com.example.app.policies;
+
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+
 public final class PriceCalculator {
 
     private PriceCalculator() {}

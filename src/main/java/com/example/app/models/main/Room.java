@@ -42,6 +42,9 @@ public class Room {
     @Column(name = "has_air_con", nullable = false)
     private Boolean hasAirCon;
 
+    @Column(name = "has_wifi", nullable = false)
+    private Boolean hasWifi; 
+
     @Column(name = "price")
     private Long price;
 

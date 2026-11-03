@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.dto.ReservationStatus;
 import com.example.app.dto.reservation.input.ReservationRequest;
 import com.example.app.dto.reservation.output.ReservationResponse;
@@ -12,7 +13,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class ReservationService {
 
     private final ReservationRepository reservations;
@@ -30,7 +33,7 @@ public class ReservationService {
 
         Room room = lockRoom(dto.roomId());
 
-        if (!reservations.isRoomAvailableForPeriod(room,dto.start_date(),dto.end_date())) {
+        if (!reservations.isRoomAvailableForPeriod(room,dto.start_date(), dto.end_date())) {
             throw new RoomAlreadyReservedException("Room is already reserved for these dates");
         }
 
@@ -57,14 +60,14 @@ public class ReservationService {
         ReservationPolicy.requireEditable(r);
 
         UUID old = r.getRoomId(),
-        next=dto.roomId();
+        next = dto.roomId();
 
-        List<UUID> ids=new ArrayList<>(new HashSet<>(List.of(old,next)));
+        List<UUID> ids = new ArrayList<>(new HashSet<>(List.of(old,next)));
 
         ids.sort(UUID::compareTo);
 
         Room target = null;
-        for (UUID roomId:ids) {
+        for (UUID roomId : ids) {
             Room room = lockRoom(roomId);
             if (roomId.equals(next))
                 target=room;
@@ -74,7 +77,7 @@ public class ReservationService {
             throw new RoomAlreadyReservedException("Room is already reserved for these dates");
         }
 
-        apply(r,target,dto);
+        apply(r, target, dto);
 
         return ReservationMapper.toDto(reservations.saveAndFlush(r));
     }
@@ -91,7 +94,12 @@ public class ReservationService {
 
         lockRoom(r.getRoomId());
 
-        if (status == ReservationStatus.APPROVED && r.getStatus() != status && !reservations.isRoomAvailableForPeriodWithReservation(id, r.getRoom(), r.getStartDate(), r.getEndDate())) {
+        if (status == ReservationStatus.APPROVED && r.getStatus() != status && !reservations.isRoomAvailableForPeriodWithReservation(
+                                                                                                id,
+                                                                                                r.getRoom(),
+                                                                                                r.getStartDate(),
+                                                                                                r.getEndDate()
+                                                                                            )) {
             throw new RoomAlreadyReservedException("Room is already reserved");
         }
 
@@ -160,6 +168,11 @@ public class ReservationService {
         r.setRoom(room);
         r.setStartDate(dto.start_date());
         r.setEndDate(dto.end_date());
-        r.setPrice(PriceCalculator.calculate(room.getPrice(), dto.start_date(), dto.end_date()));
+        r.setPrice(PriceCalculator.calculate(
+                                                room.getPrice(),
+                                                dto.start_date(),
+                                                dto.end_date()
+                                            )
+                );
     }
 }

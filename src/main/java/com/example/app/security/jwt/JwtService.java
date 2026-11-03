@@ -1,4 +1,5 @@
 package com.example.app.security.jwt;
+
 import com.example.app.models.main.User;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
@@ -10,15 +11,18 @@ import java.security.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+
 @Service
 public class JwtService {
+
     private final SecretKey key;
     private final long accessMillis;
     private final long refreshMillis;
+
     public JwtService(
         @Value("${security.jwt.secret_key}") String secret,
-        @Value("${security.jwt.access_token_expiration:900000}") long accessMillis,
-        @Value("${security.jwt.refresh_token_expiration:604800000}") long refreshMillis
+        @Value("${security.jwt.access_token_expiration}") long accessMillis,
+        @Value("${security.jwt.refresh_token_expiration}") long refreshMillis
     ) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
 
@@ -38,16 +42,16 @@ public class JwtService {
         UUID sessionId,
         Instant sessionExpires
     ) {
-        Instant expires=Instant.now().plusMillis(accessMillis);
+        Instant expires = Instant.now().plusMillis(accessMillis);
 
-        return generate(user,sessionId,"access",expires.isBefore(sessionExpires) ? expires : sessionExpires);
+        return generate(user, sessionId, "access", expires.isBefore(sessionExpires) ? expires : sessionExpires);
     }
     public String generateRefreshToken(
         User user,
         UUID sessionId,
         Instant expires
     ) {
-        return generate(user,sessionId,"refresh",expires);
+        return generate(user,sessionId,"refresh", expires);
     }
     private String generate(User user,
         UUID sid,
@@ -55,7 +59,7 @@ public class JwtService {
         Instant expires
     ) {
         return Jwts.builder().issuer("hotelflow").subject(user.getId().toString())
-            .id(UUID.randomUUID().toString()).claim("sid",sid.toString()).claim("type",type)
+            .id(UUID.randomUUID().toString()).claim("sid", sid.toString()).claim("type", type)
             .issuedAt(new Date()).expiration(Date.from(expires)).signWith(key).compact();
     }
 
@@ -64,13 +68,13 @@ public class JwtService {
         String type
     ) {
         Claims claims = Jwts.parser().verifyWith(key).requireIssuer("hotelflow")
-            .require("type",type).build().parseSignedClaims(token).getPayload();
+            .require("type", type).build().parseSignedClaims(token).getPayload();
         if (claims.getExpiration() == null || claims.getId() == null) {
             throw new JwtException("Missing token claims");
         }
 
         UUID.fromString(claims.getSubject());
-        UUID.fromString(claims.get("sid",String.class));
+        UUID.fromString(claims.get("sid", String.class));
 
         return claims;
     }

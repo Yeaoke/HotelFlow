@@ -1,4 +1,5 @@
 package com.example.app.security.jwt;
+
 import com.example.app.services.AccessTokenService;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.*;
@@ -12,7 +13,9 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
-@Component @RequiredArgsConstructor
+
+@Component
+@RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtService jwt;
@@ -46,16 +49,16 @@ public class JwtFilter extends OncePerRequestFilter {
         }
 
         try {
-            if (!header.regionMatches(true,0,"Bearer ",0,7)) {
+            if (!header.regionMatches(true, 0,"Bearer ", 0, 7)) {
                 throw new IllegalArgumentException();
             }
             String token = header.substring(7).trim();
             
             var claims = jwt.parse(token,"access");
             
-            var user = access.authenticate(token,UUID.fromString(claims.get("sid",String.class)), UUID.fromString(claims.getSubject()));
+            var user = access.authenticate(token, UUID.fromString(claims.get("sid", String.class)), UUID.fromString(claims.getSubject()));
             
-            var auth = new UsernamePasswordAuthenticationToken(user,null,user.getAuthorities());
+            var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
             auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             
             var context = SecurityContextHolder.createEmptyContext();

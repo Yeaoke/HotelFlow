@@ -1,5 +1,7 @@
 package com.example.app.dto.room.input;
+
 import jakarta.validation.constraints.*;
+
 public record RoomRequest(
     @NotBlank
     @Size(max=100)
@@ -20,6 +22,9 @@ public record RoomRequest(
 
     @NotNull
     Boolean hasAirCon,
+
+    @NotNull
+    Boolean hasWifi,
 
     @NotNull
     @PositiveOrZero

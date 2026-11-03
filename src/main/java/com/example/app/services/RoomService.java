@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.dto.room.input.RoomRequest;
 import com.example.app.dto.room.output.RoomResponse;
 import com.example.app.dto.PageResponse;
@@ -16,11 +17,12 @@ import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import java.time.LocalDate;
 import java.util.*;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class RoomService {
 
     private final RoomRepository rooms;
-
     private final UserRepository users;
 
     @Transactional
@@ -28,9 +30,9 @@ public class RoomService {
         RoomRequest dto,
         UUID userId
     ) {
-        Room room=new Room();
+        Room room = new Room();
 
-        room.setOwner(users.findById(userId).orElseThrow(()->new UserNotFoundException("User not found")));
+        room.setOwner(users.findById(userId).orElseThrow(() -> new UserNotFoundException("User not found")));
 
         RoomMapper.apply(room,dto);
 
@@ -42,7 +44,7 @@ public class RoomService {
         RoomRequest dto,
         UUID userId
     ) {
-        Room room = owned(id,userId);
+        Room room = owned(id, userId);
         
         RoomMapper.apply(room,dto);
 
@@ -98,30 +100,30 @@ public class RoomService {
             throw new IllegalArgumentException("Sort direction must be asc or desc");
         }
         
-        if ((minPrice != null && minPrice < 0) || (maxPrice != null && maxPrice < 0) || (minPrice!=null && maxPrice!=null && minPrice>maxPrice)) {
+        if ((minPrice != null && minPrice < 0) || (maxPrice != null && maxPrice < 0) || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
             throw new IllegalArgumentException("Invalid price range");
         }
         
-        if ((start==null)!=(end==null) || (start!=null && (start.isBefore(LocalDate.now()) || !start.isBefore(end)))) {
+        if ((start == null) != (end == null) || (start != null && (start.isBefore(LocalDate.now()) || !start.isBefore(end)))) {
             throw new IllegalArgumentException("Supply a valid start/end date pair");
         }
         
         Specification<Room> filter = (root,query,cb) -> {
-            List<Predicate> p=new ArrayList<>();
+            List<Predicate> p = new ArrayList<>();
             
-            if (homeType!=null) {
+            if (homeType != null) {
                 p.add(cb.equal(root.get("homeType"), homeType));
             }
-            if (address!=null) {
+            if (address != null) {
                 p.add(cb.like(cb.lower(root.get("address")), "%" + address.toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", '\\'));
             }
-            if (minPrice!=null) {
+            if (minPrice != null) {
                 p.add(cb.ge(root.get("price"), minPrice));
             }
-            if (maxPrice!=null) {
+            if (maxPrice != null) {
                 p.add(cb.le(root.get("price"), maxPrice));
             }
-            if (internet!=null) {
+            if (internet != null) {
                 p.add(cb.equal(root.get("hasInternet"), internet));
             }
 

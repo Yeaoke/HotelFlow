@@ -5,7 +5,7 @@ spring:
     active: ${PROFILE}
 
   datasource:
-    url: ${DATABASE_URL}
+    url: ${POSTGRES_URL}
     username: ${POSTGRES_USERNAME}
     password: ${POSTGRES_PASSWORD}
     hikari:
@@ -15,7 +15,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      ddl-auto: create
     properties:
       hibernate:
         jdbc:
@@ -23,7 +23,7 @@ spring:
             zone: UTC+3
 
   flyway:
-    enabled: true
+    enabled: false
     baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE}
     baseline-version: 1
 
@@ -31,7 +31,7 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
-      password: ${REDIS_PASSWORD:}
+      password: ${REDIS_PASSWORD}
       timeout: 3s
       connect-timeout: 3s
 
@@ -59,8 +59,8 @@ spring:
 security:
   jwt:
     secret_key: ${SECRET_KEY}
-    access_token_expiration: ${ACCESS_TOKEN_EXPIRATION:900000}
-    refresh_token_expiration: ${REFRESH_TOKEN_EXPIRATION:604800000}
+    access_token_expiration: ${ACCESS_TOKEN_EXPIRATION}
+    refresh_token_expiration: ${REFRESH_TOKEN_EXPIRATION}
   otp:
     secret: ${OTP_SECRET}
 

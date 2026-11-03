@@ -1,4 +1,5 @@
 package com.example.app.controllers;
+
 import com.example.app.dto.review.input.ReviewRequest;
 import com.example.app.dto.review.output.ReviewResponse;
 import com.example.app.services.ReviewService;
@@ -10,7 +11,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.*;
-@RestController @RequestMapping("/api/reservations/{reservationId}/reviews") @RequiredArgsConstructor
+
+@RestController
+@RequestMapping("/api/reservations/{reservationId}/reviews")
+@RequiredArgsConstructor
 @SecurityRequirement(name="Bearer Authentication")
 public class ReviewController {
 

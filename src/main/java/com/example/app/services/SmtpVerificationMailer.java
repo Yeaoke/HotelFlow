@@ -1,10 +1,12 @@
 package com.example.app.services;
+
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import com.example.app.exceptions.DeliveryException;
 import com.example.app.repos.main.VerificationMailerRepository;
+
 @Service
 public class SmtpVerificationMailer implements VerificationMailerRepository {
     

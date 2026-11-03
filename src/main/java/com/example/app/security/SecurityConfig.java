@@ -1,4 +1,5 @@
 package com.example.app.security;
+
 import com.example.app.security.jwt.JwtFilter;
 import lombok.RequiredArgsConstructor;
 
@@ -8,7 +9,6 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -20,24 +20,45 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-@Configuration @EnableWebSecurity @RequiredArgsConstructor
+
+@Configuration
+@EnableWebSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtFilter filter;
 
-    @Bean public SecurityFilterChain securityFilterChain(
+    @Bean
+    public SecurityFilterChain securityFilterChain(
         HttpSecurity http
     ) throws Exception {
         return http.csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c -> c.disable())
-            .cors(Customizer.withDefaults())
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .authorizeHttpRequests(a -> a
-                .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/register/verify",
-                    "/api/auth/register/resend", "/api/auth/login", "/api/auth/refresh").permitAll()
-                .requestMatchers(HttpMethod.GET,"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
-                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                .requestMatchers("/actuator/**").hasRole("ADMIN")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/auth/register",
+                    "/api/auth/register/verify",
+                    "/api/auth/register/resend",
+                    "/api/auth/login",
+                    "/api/auth/refresh"
+                ).permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/actuator/health",
+                    "/actuator/health/liveness",
+                    "/actuator/health/readiness"
+                ).permitAll()
+                .requestMatchers(
+                    "/swagger-ui.html",
+                    "/swagger-ui/**",
+                    "/v3/api-docs/**"
+                ).permitAll()
+                .requestMatchers(
+                    "/actuator/**"
+                ).hasRole("ADMIN")
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req,res,ex) -> SecurityErrors.write(res,401,"Authentication required",req.getRequestURI()))
@@ -46,15 +67,22 @@ public class SecurityConfig {
             .addFilterBefore(filter,UsernamePasswordAuthenticationFilter.class).build();
     }
 
-    @Bean public FilterRegistrationBean<JwtFilter> jwtFilterRegistration() {
-        var registration = new FilterRegistrationBean<>(filter); registration.setEnabled(false); return registration;
+    @Bean
+    public FilterRegistrationBean<JwtFilter> jwtFilterRegistration() {
+        var registration = new FilterRegistrationBean<>(filter);
+        
+        registration.setEnabled(false);
+        
+        return registration;
     }
 
-    @Bean public PasswordEncoder passwordEncoder() {
+    @Bean
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
     
-    @Bean public AuthenticationManager authenticationManager(
+    @Bean
+    public AuthenticationManager authenticationManager(
         AuthenticationConfiguration config
     ) throws Exception {
         return config.getAuthenticationManager();
@@ -64,7 +92,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         var config = new CorsConfiguration();
 
-        config.setAllowedOrigins(List.of("http:/localhost:5173"));
+        config.setAllowedOrigins(List.of("http://localhost:5173"));
 
         config.setAllowedMethods(
             List.of(
@@ -88,7 +116,7 @@ public class SecurityConfig {
 
         var source = new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("api/**", config);
+        source.registerCorsConfiguration("/api/**", config);
 
         return source;
     }

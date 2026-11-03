@@ -1,5 +1,7 @@
 package com.example.app.dto.room.output;
+
 import java.util.UUID;
+
 public record RoomResponse(
     UUID id,
 
@@ -14,6 +16,8 @@ public record RoomResponse(
     Boolean hasKitchen,
 
     Boolean hasAirCon,
+
+    Boolean hasWifi,
 
     Long price,
 

@@ -1,4 +1,5 @@
 package com.example.app.services;
+
 import com.example.app.dto.auth.login.input.*;
 import com.example.app.dto.auth.login.output.*;
 import com.example.app.exceptions.*;
@@ -16,22 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.*;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class AuthenticationService {
 
     private final UserRepository users;
-
     private final PasswordEncoder passwords;
-
     private final AuthenticationManager manager;
-
     private final JwtService jwt;
-
     private final AccessTokenService access;
-
     private final TokenRepository tokens;
-
-    private final OtpService otp;
+    private final OtpService otpService;
 
     @Transactional
     public RegisterResponse register(
@@ -57,7 +54,7 @@ public class AuthenticationService {
         
         users.saveAndFlush(user);
         
-        otp.issue(user.getId(),user.getEmail(),ip);
+        otpService.issue(user.getId(),user.getEmail(),ip);
         
         return new RegisterResponse("Check your email to verify your account", user.getUsername());
     }
@@ -73,7 +70,7 @@ public class AuthenticationService {
             throw new ConflictException("Account already verified");
         }
         
-        if (!otp.verify(user.getId(),request.OTPCode())) {
+        if (!otpService.verify(user.getId(),request.OTPCode())) {
             throw new IllegalArgumentException("Invalid or expired verification code");
         }
         
@@ -88,7 +85,7 @@ public class AuthenticationService {
         String ip
     ) {
         users.findByUsernameForUpdate(request.username()).filter(user->!user.isVerified())
-            .ifPresent(user->otp.issue(user.getId(),user.getEmail(),ip));
+            .ifPresent(user -> otpService.issue(user.getId(),user.getEmail(),ip));
     }
 
     @Transactional
@@ -135,18 +132,15 @@ public class AuthenticationService {
     private LoginResponse issuePair(
         RefreshToken session
     ) {
-        String previous=session.getAccessHash();
-
         String refresh=jwt.generateRefreshToken(session.getUser(),session.getId(),session.getExpiresAt());
 
         String token=jwt.generateAccessToken(session.getUser(),session.getId(),session.getExpiresAt());
 
-        session.setTokenHash(jwt.hashToken(refresh)); session.setAccessHash(jwt.hashToken(token));
+        session.setTokenHash(jwt.hashToken(refresh));
 
         tokens.saveAndFlush(session);
 
-        access.saveAccessToken(token,session.getId());
-        access.revokeHash(previous);
+        access.rotate(token, session.getId(), session.getTokenHash());
         
         return new LoginResponse(token,refresh);
     }
@@ -161,7 +155,7 @@ public class AuthenticationService {
         var session = tokens.findByIdForUpdate(UUID.fromString(claims.get("sid",String.class)))
             .orElseThrow(()->new BadCredentialsException("Invalid session"));
 
-        if (!userId.equals(session.getUser().getId())) {
+        if (!userId.equals(session.getUser().getId()) || !userId.toString().equals(claims.getSubject())) {
             throw new BadCredentialsException("Invalid session");
         }
 
@@ -169,6 +163,6 @@ public class AuthenticationService {
 
         tokens.saveAndFlush(session);
 
-        access.revokeHash(session.getAccessHash());
+        access.revokeSession(token, session.getId());
     }
 }
