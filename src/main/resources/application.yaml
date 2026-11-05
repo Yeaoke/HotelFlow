@@ -15,7 +15,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: create
+      ddl-auto: validate
     properties:
       hibernate:
         jdbc:
@@ -23,9 +23,13 @@ spring:
             zone: UTC+3
 
   flyway:
-    enabled: false
+    enabled: true
+    locations:
+    - "classpath:db/migration"
     baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE}
     baseline-version: 1
+    out-of-order: true
+    validate-on-migrate: true
 
   data:
     redis:
@@ -47,9 +51,9 @@ spring:
           starttls:
             enable: ${SMTP_STARTTLS}
             required: ${SMTP_STARTTLS}
-        connectiontimeout: 5000
-        timeout: 5000
-        writetimeout: 5000
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
   web:
     error:

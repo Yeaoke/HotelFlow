@@ -28,8 +28,7 @@ public class SecurityConfig {
 
     private final JwtFilter filter;
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(
+    @Bean SecurityFilterChain securityFilterChain(
         HttpSecurity http
     ) throws Exception {
         return http.csrf(csrf -> csrf.disable())
@@ -47,6 +46,8 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(
                     HttpMethod.GET,
+                    "/api/rooms",
+                    "/api/rooms/**",
                     "/actuator/health",
                     "/actuator/health/liveness",
                     "/actuator/health/readiness"
@@ -56,19 +57,17 @@ public class SecurityConfig {
                     "/swagger-ui/**",
                     "/v3/api-docs/**"
                 ).permitAll()
-                .requestMatchers(
-                    "/actuator/**"
-                ).hasRole("ADMIN")
-                .anyRequest().authenticated())
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
+                .anyRequest().authenticated()
+            )
             .exceptionHandling(e -> e
-                .authenticationEntryPoint((req,res,ex) -> SecurityErrors.write(res,401,"Authentication required",req.getRequestURI()))
-                .accessDeniedHandler((req,res,ex) -> SecurityErrors.write(res,403,"Access denied",req.getRequestURI())))
+                .authenticationEntryPoint((req, res, ex) -> SecurityErrors.write(res, 401, "Authentication required", req.getRequestURI()))
+                .accessDeniedHandler((req, res, ex) -> SecurityErrors.write(res, 403, "Access denied", req.getRequestURI())))
             .logout(l -> l.disable())
             .addFilterBefore(filter,UsernamePasswordAuthenticationFilter.class).build();
     }
 
-    @Bean
-    public FilterRegistrationBean<JwtFilter> jwtFilterRegistration() {
+    @Bean FilterRegistrationBean<JwtFilter> jwtFilterRegistration() {
         var registration = new FilterRegistrationBean<>(filter);
         
         registration.setEnabled(false);
@@ -76,23 +75,20 @@ public class SecurityConfig {
         return registration;
     }
 
-    @Bean
-    public PasswordEncoder passwordEncoder() {
+    @Bean PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
     
-    @Bean
-    public AuthenticationManager authenticationManager(
+    @Bean AuthenticationManager authenticationManager(
         AuthenticationConfiguration config
     ) throws Exception {
         return config.getAuthenticationManager();
     }
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    @Bean CorsConfigurationSource corsConfigurationSource() {
         var config = new CorsConfiguration();
 
-        config.setAllowedOrigins(List.of("http://localhost:5173"));
+        config.setAllowedOrigins(List.of("http://127.0.0.1:5173"));
 
         config.setAllowedMethods(
             List.of(

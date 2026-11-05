@@ -28,7 +28,7 @@ services:
       retries: 12
   mailpit:
     image: axllent/mailpit:v1.27
-    profiles: ["dev"]
+    profiles: ["prod"]
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
@@ -40,27 +40,39 @@ services:
       redis: {condition: service_healthy}
     environment:
       PROFILE: ${PROFILE:-prod}
-      DATABASE_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-reservation_info}
-      POSTGRES_USERNAME: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-reservation_info}
+      POSTGRES_USERNAME: ${POSTGRES_USERNAME:?Set POSTGRES_USERNAME}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
       OTP_SECRET: ${OTP_SECRET:?Set OTP_SECRET}
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_AUTH: ${SMTP_AUTH:-false}
-      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
-      SMTP_FROM: ${SMTP_FROM:-hotelflow@localhost}
-      FLYWAY_BASELINE_ON_MIGRATE: ${FLYWAY_BASELINE_ON_MIGRATE:-false}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_AUTH: ${SMTP_AUTH}
+      SMTP_STARTTLS: ${SMTP_STARTTLS}
+      SMTP_FROM: ${SMTP_FROM:-hotelflow@yandex.ru}
+      FLYWAY_BASELINE_ON_MIGRATE: ${FLYWAY_BASELINE_ON_MIGRATE}
+      REDIS_PASSWORD: ""
+      ACCESS_TOKEN_EXPIRATION: ${ACCESS_TOKEN_EXPIRATION}
+      REFRESH_TOKEN_EXPIRATION: ${REFRESH_TOKEN_EXPIRATION}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
       interval: 15s
       timeout: 5s
       start_period: 60s
       retries: 5
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      hotelflow:
+        condition: service_healthy
+    restart: unless-stopped
 volumes:
   postgres_data:
   redis_data:

@@ -7,8 +7,6 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.hibernate.annotations.UuidGenerator;
-
 @Entity
 @Table(name="refresh_tokens")
 @Getter
@@ -16,7 +14,6 @@ import org.hibernate.annotations.UuidGenerator;
 public class RefreshToken {
     
     @Id
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
     
     @Column(name="token_hash", nullable = false, unique = true)
