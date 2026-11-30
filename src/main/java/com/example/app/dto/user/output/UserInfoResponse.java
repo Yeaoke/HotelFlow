@@ -1,6 +1,7 @@
 
 package com.example.app.dto.user.output;
 
+import java.util.List;
 import java.util.UUID;
 
 public record UserInfoResponse(
@@ -9,5 +10,6 @@ public record UserInfoResponse(
     String lastname,
     String username,
     String email,
-    String phoneNumber
+    String phoneNumber,
+    List<String> permissions
 ) {}

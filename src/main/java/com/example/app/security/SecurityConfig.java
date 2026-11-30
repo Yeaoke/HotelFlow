@@ -38,12 +38,20 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(
                     HttpMethod.POST,
+                    "/api/rooms"
+                ).hasRole("ADMIN")
+                .requestMatchers(
+                    HttpMethod.POST,
                     "/api/auth/register",
                     "/api/auth/register/verify",
                     "/api/auth/register/resend",
                     "/api/auth/login",
                     "/api/auth/refresh"
                 ).permitAll()
+                .requestMatchers(
+                    HttpMethod.PUT,
+                    "/api/rooms/**"
+                ).hasRole("ADMIN")
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/rooms",
@@ -53,11 +61,15 @@ public class SecurityConfig {
                     "/actuator/health/readiness"
                 ).permitAll()
                 .requestMatchers(
+                    HttpMethod.DELETE,
+                    "/api/rooms/**"
+                ).hasRole("ADMIN")
+                .requestMatchers(
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"
                 ).permitAll()
-                .requestMatchers("/actuator/**").hasRole("ADMIN")
+                .requestMatchers("/actuator/**", "/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(e -> e
@@ -88,7 +100,10 @@ public class SecurityConfig {
     @Bean CorsConfigurationSource corsConfigurationSource() {
         var config = new CorsConfiguration();
 
-        config.setAllowedOrigins(List.of("http://127.0.0.1:5173"));
+        config.setAllowedOrigins(List.of(
+            "http://127.0.0.1:5173",
+            "http://localhost:5173"
+        ));
 
         config.setAllowedMethods(
             List.of(

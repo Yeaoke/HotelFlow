@@ -7,9 +7,11 @@ test('hotel form sends current RoomRequest including distinct Wi-Fi and Internet
   assert.deepEqual(body, {homeType:'Стандарт',address:'Номер 204',price:4500,latitude:55.75,longitude:37.61,hasTV:false,hasInternet:false,hasWifi:true,hasKitchen:false,hasAirCon:true});
   assert.ok(Object.values(body).every(value => value !== undefined && value !== null));
 });
-test('management controls are hidden from guests and ordinary accounts by default', () => {
+test('room controls require the permission returned by the API', () => {
   assert.equal(canManage(null), false);
-  assert.equal(canManage({username:'guest'}), false);
-  assert.equal(canManage({username:'guest'}, {managerUsernames:['manager']}), false);
-  assert.equal(canManage({username:'manager'}, {managerUsernames:['manager']}), true);
+  assert.equal(canManage({ username: 'hotel_admin', role: 'ADMIN' }), false);
+  assert.equal(canManage({ permissions: [] }), false);
+  assert.equal(canManage({ permissions: 'ROOM_MANAGE' }), false);
+  assert.equal(canManage({ permissions: ['RESERVATION_MANAGE'] }), false);
+  assert.equal(canManage({ permissions: ['ROOM_MANAGE'] }), true);
 });

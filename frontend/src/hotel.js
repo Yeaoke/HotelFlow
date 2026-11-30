@@ -1,7 +1,6 @@
 export const categories = ['Стандарт', 'Комфорт', 'Делюкс', 'Люкс', 'Семейный'];
-export function canManage(user, config = {}) {
-  if (!user) return false;
-  return user.role === 'ADMIN' || (Array.isArray(config.managerUsernames) && config.managerUsernames.includes(user.username));
+export function canManage(user) {
+  return Array.isArray(user?.permissions) && user.permissions.includes('ROOM_MANAGE');
 }
 export function roomPayload(data) {
   const result = {

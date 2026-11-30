@@ -62,16 +62,6 @@ public class RoomController {
         return service.getRoomById(id);
     }
     
-    @PostMapping
-    public ResponseEntity<RoomResponse> create(
-        @Valid @RequestBody RoomRequest dto,
-        Authentication auth
-    ) {
-        var result = service.createRoom(dto,CurrentUser.id(auth));
-
-        return ResponseEntity.created(java.net.URI.create("/api/rooms/"+result.id())).body(result);
-    }
-
     @PutMapping("/{id}")
     public RoomResponse update(
         @PathVariable UUID id,

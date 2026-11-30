@@ -150,13 +150,17 @@ public class UserService {
     private UserInfoResponse toUserInfoResponse(
         User user
     ) {
+        boolean roomManager = user.getAuthorities().stream()
+            .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+
         return new UserInfoResponse(
             user.getId(),
             user.getFirstname(),
             user.getLastname(),
             user.getUsername(),
             user.getEmail(),
-            user.getPhoneNumber()
+            user.getPhoneNumber(),
+            roomManager ? List.of("ROOM_MANAGE") : List.of()
         );
     }
 

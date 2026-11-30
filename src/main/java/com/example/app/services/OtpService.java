@@ -66,7 +66,7 @@ public class OtpService {
     public void issue(
         UUID userId,String email,String ip
     ) {
-        String code = String.format(Locale.ROOT,"%06d",random.nextInt(1_000_000));
+        String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         String key = "otp:" + userId;
 
         Long allowed = redis.execute(

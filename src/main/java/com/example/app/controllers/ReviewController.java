@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/reservations/{reservationId}/reviews")
+@RequestMapping("/reservations/{reservationId}/reviews")
 @RequiredArgsConstructor
 @SecurityRequirement(name="Bearer Authentication")
 public class ReviewController {

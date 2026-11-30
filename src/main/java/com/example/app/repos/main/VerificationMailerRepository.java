@@ -6,3 +6,4 @@ public interface VerificationMailerRepository {
         String code
     );
 }
+

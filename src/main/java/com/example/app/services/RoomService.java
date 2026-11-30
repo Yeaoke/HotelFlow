@@ -6,10 +6,13 @@ import com.example.app.dto.PageResponse;
 import com.example.app.dto.ReservationStatus;
 import com.example.app.models.main.*;
 import com.example.app.repos.main.*;
+import com.example.app.security.UserRole.UserRole;
 import com.example.app.exceptions.*;
 import com.example.app.mappers.RoomMapper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
@@ -20,6 +23,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class RoomService {
 
     private final RoomRepository rooms;
@@ -32,12 +36,20 @@ public class RoomService {
     ) {
         Room room = new Room();
 
-        room.setOwner(users.findById(userId).orElseThrow(() -> new UserNotFoundException("User not found")));
+        User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        if (!user.getRole().equals(UserRole.ADMIN)) {
+            log.info("Role is not admin");
+            return null;
+        }
+
+        room.setOwner(user);
 
         RoomMapper.apply(room,dto);
 
         return RoomMapper.toDto(rooms.saveAndFlush(room));
     }
+
     @Transactional
     public RoomResponse updateRoom(
         UUID id,

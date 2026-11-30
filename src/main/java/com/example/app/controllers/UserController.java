@@ -17,7 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/auth")
 @RequiredArgsConstructor
 public class UserController {
 
@@ -42,7 +42,9 @@ public class UserController {
         @Valid @RequestBody VerifyRequest request,
         HttpServletRequest http
     ) {
-        limits.check("verify",http.getRemoteAddr()); return auth.verifyUser(request);
+        limits.check("verify", http.getRemoteAddr());
+        
+        return auth.verifyUser(request);
     }
 
     @PostMapping("/register/resend")
@@ -68,8 +70,13 @@ public class UserController {
 
     @Operation(summary = "Rotate a refresh token; the previous token pair becomes invalid")
     @PostMapping("/refresh")
-    public LoginResponse refresh(@Valid @RequestBody RefreshRequest request,HttpServletRequest http) {
-        limits.check("refresh",http.getRemoteAddr()); return auth.refresh(request.refreshToken());
+    public LoginResponse refresh(
+        @Valid @RequestBody RefreshRequest request,
+        HttpServletRequest http
+    ) {
+        limits.check("refresh", http.getRemoteAddr());
+        
+        return auth.refresh(request.refreshToken());
     }
 
     @GetMapping("/me")
@@ -94,7 +101,10 @@ public class UserController {
         Authentication authentication,
         @RequestHeader("Authorization") String header
     ) {
-        auth.logout(header.substring(7).trim(), CurrentUser.id(authentication));
+        auth.logout(
+            header.substring(7).trim(),
+            CurrentUser.id(authentication)
+        );
 
         SecurityContextHolder.clearContext();
     }

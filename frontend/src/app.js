@@ -1,7 +1,6 @@
 import { createClient } from './api.js';
 import { categories, canManage, roomPayload } from './hotel.js';
-const hotelConfig = window.HOTELFLOW_CONFIG || {};
-const isManager = () => canManage(user, hotelConfig);
+const isManager = () => canManage(user);
 import { esc as e, today, nights, validateDates, money, date, statusName } from './utils.js';
 
 const $ = selector => document.querySelector(selector);

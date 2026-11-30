@@ -33,5 +33,15 @@
     "name": "management.endpoints.web.error.include-stacktrace",
     "type": "java.lang.String",
     "description": "A description for 'management.endpoints.web.error.include-stacktrace'"
+  },
+  {
+    "name": "security.otp.secret",
+    "type": "java.lang.String",
+    "description": "A description for 'security.otp.secret'"
+  },
+  {
+    "name": "app.mail.from",
+    "type": "java.lang.String",
+    "description": "A description for 'app.mail.from'"
   }
 ]}

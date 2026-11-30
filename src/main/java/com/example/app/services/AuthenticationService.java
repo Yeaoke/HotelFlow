@@ -43,7 +43,8 @@ public class AuthenticationService {
         
         User user = new User();
         
-        user.setUsername(request.username()); user.setEmail(email);
+        user.setUsername(request.username());
+        user.setEmail(email);
         
         if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72) {
             throw new IllegalArgumentException("Password must not exceed 72 UTF-8 bytes");
@@ -54,7 +55,7 @@ public class AuthenticationService {
         
         users.saveAndFlush(user);
         
-        otpService.issue(user.getId(),user.getEmail(),ip);
+        otpService.issue(user.getId(), user.getEmail(), ip);
         
         return new RegisterResponse("Check your email to verify your account", user.getUsername());
     }
@@ -84,8 +85,8 @@ public class AuthenticationService {
         ResendRequest request,
         String ip
     ) {
-        users.findByUsernameForUpdate(request.username()).filter(user->!user.isVerified())
-            .ifPresent(user -> otpService.issue(user.getId(),user.getEmail(),ip));
+        users.findByUsernameForUpdate(request.username()).filter(user -> !user.isVerified())
+            .ifPresent(user -> otpService.issue(user.getId(), user.getEmail(), ip));
     }
 
     @Transactional
@@ -132,9 +133,9 @@ public class AuthenticationService {
     private LoginResponse issuePair(
         RefreshToken session
     ) {
-        String refresh=jwt.generateRefreshToken(session.getUser(),session.getId(),session.getExpiresAt());
+        String refresh = jwt.generateRefreshToken(session.getUser(), session.getId(), session.getExpiresAt());
 
-        String token=jwt.generateAccessToken(session.getUser(),session.getId(),session.getExpiresAt());
+        String token = jwt.generateAccessToken(session.getUser(), session.getId(), session.getExpiresAt());
 
         session.setTokenHash(jwt.hashToken(refresh));
 
@@ -152,7 +153,7 @@ public class AuthenticationService {
     ) {
         var claims = jwt.parse(token,"access");
 
-        var session = tokens.findByIdForUpdate(UUID.fromString(claims.get("sid",String.class)))
+        var session = tokens.findByIdForUpdate(UUID.fromString(claims.get("sid", String.class)))
             .orElseThrow(()->new BadCredentialsException("Invalid session"));
 
         if (!userId.equals(session.getUser().getId()) || !userId.toString().equals(claims.getSubject())) {
