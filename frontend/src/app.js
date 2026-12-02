@@ -1,21 +1,33 @@
 import { createClient } from './api.js';
+import { createAdminApi } from './admin-api.js';
 import { categories, canManage, roomPayload } from './hotel.js';
-const isManager = () => canManage(user);
+import { createStaffPage } from './staff.js';
 import { esc as e, today, nights, validateDates, money, date, statusName } from './utils.js';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#main'), modal = $('#modal');
-const baseUrl = (localStorage.getItem('hotelflow.apiUrl') || window.HOTELFLOW_CONFIG?.apiUrl || 'http://localhost:8080').replace(/\/$/, '');
+const baseUrl = (window.HOTELFLOW_CONFIG?.apiUrl || window.location.origin).replace(/\/$/, '');
 let user = null, page = 0, rooms = [], trips = [], routeVersion = 0, query = {}, pageCount = 0, dialogVersion = 0;
-const api = createClient({ baseUrl, storage: sessionStorage, onSessionLost: () => { user = null; account(); toast('Сессия завершена. Войдите снова.'); } });
+const isManager = () => canManage(user);
+const api = createClient({ baseUrl, storage: sessionStorage, onSessionLost: () => {
+  user = null;
+  account();
+  if (/^#\/staff(?:[/?]|$)/.test(location.hash)) {
+    modal.close();
+    renderRoute();
+  }
+  toast('Сессия завершена. Войдите снова.');
+} });
+const admin = createAdminApi(api);
 const icons = { arrow: '↗', wifi: '⌁', kitchen: '♧', tv: '▣', air: '❋' };
 const field = (label, name, type = 'text', value = '', attrs = '') => `<label>${label}<input name="${name}" type="${type}" value="${e(value)}" ${attrs}></label>`;
 const amenities = room => [['hasInternet','Интернет','wifi'],['hasWifi','Wi-Fi','wifi'],['hasKitchen','Мини-кухня','kitchen'],['hasTV','Телевизор','tv'],['hasAirCon','Кондиционер','air']].filter(([key]) => room[key]).map(([,label,icon]) => `<span><i aria-hidden="true">${icons[icon]}</i>${label}</span>`).join('');
+const staffPage = createStaffPage({ main, modal, admin, field, dialog, loading, errorBlock, submit, confirmDialog, toast, amenities, roomEditor });
 const scene = (room, big = false) => `<div class="scene scene-${String(room.id).charCodeAt(0) % 3} ${big ? 'scene-big' : ''}" aria-label="Иллюстрация гостиничного номера" role="img"><div class="sun"></div><div class="window"></div><div class="painting"></div><div class="lamp"></div><div class="bed-head"></div><div class="hotel-bed"><span></span><span></span></div><div class="table"></div><div class="plant"></div><span class="scene-note">Иллюстрация</span></div>`;
 
 function toast(message) { const box = $('#toast'); box.textContent = message; box.classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove('visible'), 6000); }
 function account() {
-  $('#account').innerHTML = user ? `${isManager() ? '<a class="text-button host" href="#/staff">Номерной фонд</a>' : ''}<a class="avatar-link" href="#/profile"><span class="avatar">${e((user.firstname || user.username || 'Я')[0].toUpperCase())}</span><span>${e(user.firstname || user.username)}</span></a>` : '<button class="text-button host" data-action="register">Регистрация</button><button class="button small" data-action="login">Личный кабинет <span aria-hidden="true">↗</span></button>';
+  $('#account').innerHTML = user ? `${isManager() ? '<a class="text-button host" href="#/staff">Управление гостиницей</a>' : ''}<a class="avatar-link" href="#/profile"><span class="avatar">${e((user.firstname || user.username || 'Я')[0].toUpperCase())}</span><span>${e(user.firstname || user.username)}</span></a>` : '<button class="text-button host" data-action="register">Регистрация</button><button class="button small" data-action="login">Личный кабинет <span aria-hidden="true">↗</span></button>';
 }
 
 function dialog(title, content, wide = false) {
@@ -115,17 +127,24 @@ async function roomDialog(id) {
     form.oninput();
     form.onsubmit = event => { event.preventDefault(); if (!requireUser(() => roomDialog(id))) return; submit(form, async data => { validateDates(data.start_date, data.end_date); await api.request('/reservations', { auth: true, method: 'POST', body: { roomId: id, ...data } }); modal.close(); toast('Номер забронирован. Ждём вас в гостинице!'); location.hash = '/trips'; if (location.hash === '#/trips') renderRoute(); }); };
     if ($('#edit-room')) $('#edit-room').onclick = () => { if (requireUser(() => roomEditor(room))) roomEditor(room); };
-    if ($('#delete-room')) $('#delete-room').onclick = () => { if (requireUser(() => roomDialog(id))) confirmDialog('Удалить номер?', 'Номер будет удалён из каталога. Сервер запретит удаление при наличии связанных бронирований.', async () => { await api.request('/rooms/' + id, { method: 'DELETE', auth: true }); toast('Номер удалён.'); location.hash = '/'; renderRoute(); }); };
+    if ($('#delete-room')) $('#delete-room').onclick = () => {
+      if (requireUser(() => roomDialog(id))) confirmDialog('Удалить номер?', 'Номер будет удалён из каталога. Наличие связанных бронирований блокирует удаление.', async () => {
+        await admin.remove('rooms', id);
+        toast('Номер удалён.');
+        renderRoute();
+      });
+    };
   } catch (error) { if (modal.open && version === dialogVersion) dialog('О номере', errorBlock(error)); }
 }
 
-function roomEditor(room = {}) {
+function roomEditor(room = {}, onSaved = renderRoute) {
   if (!isManager()) { toast('Управление номерным фондом доступно сотрудникам.'); return; }
   dialog(room.id ? 'Редактировать номер' : 'Добавить гостиничный номер', `<form id="room-form" class="stack"><datalist id="room-categories">${categories.map(c => `<option>${e(c)}</option>`).join('')}</datalist><p class="muted">Укажите категорию и обозначение номера. Стоимость — за одну ночь в рублях.</p><div class="form-grid">${field('Категория номера', 'homeType', 'text', room.homeType, 'required maxlength="100" placeholder="Например, Стандарт" list="room-categories"')}${field('Цена за ночь, ₽', 'price', 'number', room.price, 'required min="0" step="1" max="9007199254740991"')}</div>${field('Расположение / обозначение номера', 'address', 'text', room.address, 'required maxlength="255" placeholder="Например, Номер 204 · второй этаж"')}<div class="form-grid">${field('Широта', 'latitude', 'number', room.latitude, 'required min="-90" max="90" step="any"')}${field('Долгота', 'longitude', 'number', room.longitude, 'required min="-180" max="180" step="any"')}</div><fieldset class="checkboxes"><legend>Удобства</legend>${[['hasTV','Телевизор'],['hasInternet','Интернет'],['hasWifi','Wi-Fi'],['hasKitchen','Мини-кухня'],['hasAirCon','Кондиционер']].map(([key,label]) => `<label class="check"><input type="checkbox" name="${key}" ${room[key] ? 'checked' : ''}>${label}</label>`).join('')}</fieldset><p class="form-error" role="alert"></p><button class="button full">${room.id ? 'Сохранить изменения' : 'Добавить номер'} ↗</button></form>`, true);
   $('#room-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => {
-    const body = roomPayload(data);
-    await api.request('/rooms' + (room.id ? '/' + room.id : ''), { method: room.id ? 'PUT' : 'POST', auth: true, body });
-    modal.close(); toast('Номер сохранён.'); location.hash = '/'; renderRoute();
+    await admin.saveRoom(roomPayload(data), room.id);
+    modal.close();
+    toast('Номер сохранён.');
+    await onSaved();
   }); };
 }
 
@@ -145,7 +164,7 @@ async function tripPage() {
     $('#trip-list').innerHTML = trips.length ? `<div class="trip-list">${trips.map(t => {
       const editable = ['PENDING','APPROVED'].includes(t.status) && t.startDate >= today();
       const reviewable = ['APPROVED','COMPLETED'].includes(t.status) && t.endDate <= today();
-      return `<article class="trip"><div class="trip-date"><strong>${new Date(t.startDate + 'T12:00:00').getDate()}</strong><span>${new Intl.DateTimeFormat('ru-RU',{month:'short'}).format(new Date(t.startDate + 'T12:00:00'))}</span></div><div class="trip-details"><span class="badge ${t.status.toLowerCase()}">${statusName[t.status] || e(t.status)}</span><h3>${date(t.startDate)} — ${date(t.endDate)}</h3><button class="text-button" data-room="${e(t.roomId)}">Открыть номер ↗</button><small class="trip-id">Бронь ${e(t.id)}</small></div><div class="trip-right"><strong>${money(t.price)}</strong><span class="muted">${nights(t.startDate,t.endDate)} ноч.</span><div class="actions">${editable ? `<button class="text-button" data-trip-edit="${e(t.id)}">Изменить даты</button><button class="text-button danger" data-trip-cancel="${e(t.id)}">Отменить</button>` : ''}${isManager() && t.status === 'PENDING' ? `<button class="text-button" data-trip-status="${e(t.id)}" data-status="APPROVED">Подтвердить</button>` : ''}${isManager() && t.status === 'APPROVED' && t.endDate <= today() ? `<button class="text-button" data-trip-status="${e(t.id)}" data-status="COMPLETED">Завершить</button>` : ''}${reviewable ? `<button class="text-button" data-reviews="${e(t.id)}">Оценка проживания ↗</button>` : ''}</div></div></article>`;
+      return `<article class="trip"><div class="trip-date"><strong>${new Date(t.startDate + 'T12:00:00').getDate()}</strong><span>${new Intl.DateTimeFormat('ru-RU',{month:'short'}).format(new Date(t.startDate + 'T12:00:00'))}</span></div><div class="trip-details"><span class="badge ${t.status.toLowerCase()}">${statusName[t.status] || e(t.status)}</span><h3>${date(t.startDate)} — ${date(t.endDate)}</h3><button class="text-button" data-room="${e(t.roomId)}">Открыть номер ↗</button><small class="trip-id">Бронь ${e(t.id)}</small></div><div class="trip-right"><strong>${money(t.price)}</strong><span class="muted">${nights(t.startDate,t.endDate)} ноч.</span><div class="actions">${editable ? `<button class="text-button" data-trip-edit="${e(t.id)}">Изменить даты</button><button class="text-button danger" data-trip-cancel="${e(t.id)}">Отменить</button>` : ''}${reviewable ? `<button class="text-button" data-reviews="${e(t.id)}">Оценка проживания ↗</button>` : ''}</div></div></article>`;
     }).join('')}</div>` : `<div class="empty"><span class="empty-icon">⌂</span><h3>У вас пока нет бронирований</h3><p>Выберите номер и даты вашего первого проживания.</p><a class="button" href="#/">Посмотреть номера ↗</a></div>`;
   } catch (error) { if (version === routeVersion) $('#trip-list').innerHTML = errorBlock(error, 'route-retry'); }
 }
@@ -179,7 +198,11 @@ function renderRoute() {
   routeVersion++;
   const path = location.hash.slice(1).split('?')[0] || '/';
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (path === '/trips' ? 'trips' : path === '/guide' ? 'guide' : path === '/' ? 'catalog' : '')));
-  if (path === '/staff') staffPage(); else if (path === '/guide') guidePage(); else if (path === '/trips') tripPage(); else if (path === '/profile') profilePage(); else catalog();
+  if (path === '/staff' || path.startsWith('/staff/')) staffPage(path.split('/')[2], user, isManager());
+  else if (path === '/guide') guidePage();
+  else if (path === '/trips') tripPage();
+  else if (path === '/profile') profilePage();
+  else catalog();
 }
 document.addEventListener('click', async event => {
   const button = event.target.closest('button,[data-room]'); if (!button || button.disabled) return;
@@ -189,12 +212,10 @@ document.addEventListener('click', async event => {
     if (d.tripEdit) return editTrip(d.tripEdit);
     if (d.reviews) return reviewsDialog(d.reviews);
     if (d.tripCancel) return confirmDialog('Отменить бронирование?', 'Номер освободится на выбранные даты. Чтобы вернуть бронирование, потребуется оформить его заново.', async () => { await api.request('/reservations/' + d.tripCancel, { method: 'DELETE', auth: true }); toast('Бронирование отменено.'); tripPage(); });
-    if (d.tripStatus) return confirmDialog('Изменить статус поездки?', `Новый статус: ${statusName[d.status]}.`, async () => { await api.request(`/reservations/${d.tripStatus}/status?status=${d.status}`, { method:'PATCH', auth:true }); toast('Статус обновлён.'); tripPage(); });
     switch (d.action) {
       case 'close': modal.close(); break;
       case 'login': authDialog(); break;
       case 'register': authDialog('register'); break;
-      case 'new-room': if (requireUser(() => roomEditor())) roomEditor(); break;
       case 'reload': loadRooms(); break;
       case 'route-retry': renderRoute(); break;
       case 'reset': query = {}; page = 0; catalog(); break;
@@ -203,10 +224,6 @@ document.addEventListener('click', async event => {
     }
   } catch (error) { toast(error.message); }
 });
-$('#connection').onclick = () => {
-  dialog('Подключение к backend', `<form id="connection-form" class="stack"><p class="muted">Адрес Spring Boot без /api. Изменение адреса завершит текущую сессию в этом интерфейсе.</p>${field('Адрес API', 'url', 'url', baseUrl, 'required placeholder="http://localhost:8080"')}<p class="form-error" role="alert"></p><button class="button">Сохранить и перезагрузить</button></form>`);
-  $('#connection-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => { const url = new URL(data.url); if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Укажите HTTP(S) адрес сервера без пароля, параметров и якоря.'); api.clear(); localStorage.setItem('hotelflow.apiUrl', url.href.replace(/\/$/, '')); location.reload(); }); };
-};
 modal.addEventListener('close', () => { if (!modal.open) dialogVersion++; });
 modal.addEventListener('click', event => { if (event.target === modal) { const rect = modal.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close(); } });
 window.addEventListener('hashchange', () => { if (['#results', '#main'].includes(location.hash)) return; renderRoute(); window.scrollTo({ top: 0 }); });
@@ -220,25 +237,4 @@ account(); renderRoute();
 
 function guidePage() {
   main.innerHTML = `<section class="page-shell guide-page"><span class="eyebrow">ПРОСТОЕ БРОНИРОВАНИЕ</span><h1 class="page-title">Спланируйте проживание.<br><em>Остальное — по шагам.</em></h1><p class="muted lead">Выбор номера и управление бронированием в одном личном кабинете.</p><div class="guide-grid"><article><span>01</span><h2>Выберите номер</h2><p>Укажите даты и категорию. Поиск покажет номера, свободные на весь выбранный период.</p></article><article><span>02</span><h2>Подтвердите бронь</h2><p>Войдите в аккаунт, проверьте даты и стоимость. После успешного оформления бронирование появится в личном кабинете.</p></article><article><span>03</span><h2>Управляйте планами</h2><p>Посмотрите статус брони, измените даты до начала проживания или отмените её, если планы поменялись.</p></article></div><div class="faq"><span class="eyebrow">ПОЛЕЗНО ПЕРЕД ЗАЕЗДОМ</span><h2>Частые вопросы</h2><details><summary>На какой срок можно забронировать номер?</summary><p>От одной до 30 ночей. Дата заезда — сегодня или позже, дата выезда должна быть после даты заезда.</p></details><details><summary>Как изменить даты?</summary><p>Откройте «Мои бронирования» и нажмите «Изменить даты». Для активной брони изменение доступно до начала проживания. Стоимость пересчитывается при сохранении.</p></details><details><summary>Нужна ли регистрация?</summary><p>Просматривать номера можно без аккаунта. Для оформления бронирования зарегистрируйтесь и подтвердите email кодом из письма.</p></details><details><summary>Где находится подтверждение?</summary><p>Ваше бронирование и его актуальный статус отображаются в разделе «Мои бронирования». При ошибке оформления проверьте этот раздел перед повторной отправкой.</p></details><details><summary>Как оплачивается проживание?</summary><p>Онлайн-оплата в интерфейсе не предусмотрена. Условия расчёта уточняйте у гостиницы перед заездом.</p></details><details><summary>Когда можно оценить проживание?</summary><p>После даты выезда можно оставить оценку от 1 до 5 для подтверждённого или завершённого проживания.</p></details></div><a class="button" href="#/">Выбрать номер ↗</a></section>`;
-}
-
-async function staffPage(staffPageIndex = 0) {
-  const version = routeVersion;
-  main.innerHTML = `<section class="page-shell"><div class="section-head"><div><span class="eyebrow">СЛУЖБА РАЗМЕЩЕНИЯ</span><h1 class="page-title">Номерной фонд.</h1><p class="muted">Категории, оснащение и стоимость проживания.</p></div>${isManager() ? '<button class="button" data-action="new-room">+ Добавить номер</button>' : ''}</div><div id="staff-content">${loading()}</div></section>`;
-  if (!user) {
-    $('#staff-content').innerHTML = '<div class="empty"><span class="empty-icon">⌂</span><h3>Вход для сотрудников</h3><p>Войдите под учётной записью сотрудника гостиницы.</p><button class="button" data-action="login">Войти</button></div>';
-    return;
-  }
-  if (!isManager()) {
-    $('#staff-content').innerHTML = '<div class="empty"><h3>Раздел для сотрудников гостиницы</h3><p>Этот аккаунт не настроен для работы с номерным фондом. Ваши бронирования доступны в личном кабинете.</p><a class="button" href="#/trips">Мои бронирования ↗</a></div>';
-    return;
-  }
-  try {
-    const result = await api.request('/rooms?' + new URLSearchParams({page:staffPageIndex,size:20,sort:'homeType',direction:'asc'}));
-    if (version !== routeVersion) return;
-    $('#staff-content').innerHTML = `<div class="staff-summary"><span>Номеров в каталоге <strong>${result.totalElements}</strong></span><span>Страница <strong>${staffPageIndex + 1} / ${Math.max(1,result.totalPages)}</strong></span></div>${result.content.length ? '<div class="table-wrap"><table class="staff-table"><thead><tr><th>Номер / расположение</th><th>Категория</th><th>Стоимость за ночь</th><th>Оснащение</th><th>Действия</th></tr></thead><tbody>' + result.content.map(room => `<tr><td><button class="text-button" data-room="${e(room.id)}">${e(room.address)}</button></td><td>${e(room.homeType)}</td><td>${money(room.price)}</td><td><div class="amenities">${amenities(room)}</div></td><td><button class="text-button" data-staff-edit="${e(room.id)}">Редактировать ↗</button></td></tr>`).join('') + '</tbody></table></div>' : '<div class="empty"><h3>Номерной фонд пока пуст</h3><p>Добавьте первый номер гостиницы.</p><button class="button" data-action="new-room">Добавить номер</button></div>'}<div class="pagination"><button class="button secondary" id="staff-prev" ${staffPageIndex === 0 ? 'disabled' : ''}>← Назад</button><button class="button secondary" id="staff-next" ${staffPageIndex + 1 >= result.totalPages ? 'disabled' : ''}>Далее →</button></div>`;
-    $('#staff-prev').onclick = () => staffPage(staffPageIndex - 1);
-    $('#staff-next').onclick = () => staffPage(staffPageIndex + 1);
-    document.querySelectorAll('[data-staff-edit]').forEach(button => button.onclick = () => roomEditor(result.content.find(room => room.id === button.dataset.staffEdit)));
-  } catch (error) { if (version === routeVersion) $('#staff-content').innerHTML = errorBlock(error,'route-retry'); }
 }

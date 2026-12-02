@@ -1,4 +1,4 @@
-package com.example.app.controllers;
+package com.example.app.controllers.user;
 
 import com.example.app.dto.room.input.RoomRequest;
 import com.example.app.dto.room.output.RoomResponse;
@@ -16,7 +16,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/rooms")
+@RequestMapping("/rooms")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "Bearer Authentication")
 public class RoomController {
@@ -68,7 +68,7 @@ public class RoomController {
         @Valid @RequestBody RoomRequest dto,
         Authentication auth
     ) {
-        return service.updateRoom(id,dto,CurrentUser.id(auth));
+        return service.updateRoom(id, dto, CurrentUser.id(auth));
     }
     
     @DeleteMapping("/{id}")
@@ -77,6 +77,6 @@ public class RoomController {
         @PathVariable UUID id,
         Authentication auth
     ) {
-        service.deleteRoom(id,CurrentUser.id(auth));
+        service.deleteRoom(id, CurrentUser.id(auth));
     }
 }

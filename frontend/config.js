@@ -1,6 +1,6 @@
-// URL сервера Spring Boot, без завершающего /api.
+// По умолчанию сайт и API доступны по одному адресу.
 window.HOTELFLOW_CONFIG = {
-  apiUrl: 'http://localhost:8080',
+  apiUrl: window.location.origin,
   // Опубликованное пользовательское соглашение: HTTPS-ссылка или путь к файлу.
   // Пока ссылка не задана, уведомление ведёт к правилам бронирования (#/guide).
   agreementUrl: '/agreement.html',

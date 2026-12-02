@@ -12,7 +12,7 @@ export function createClient({ baseUrl, storage, fetcher = fetch, onSessionLost 
   async function raw(path, { method = 'GET', body, token } = {}) {
     let response;
     try {
-      response = await fetcher(baseUrl + '/api' + path, {
+      response = await fetcher(baseUrl + path, {
         method, headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}), cache: 'no-store'
       });

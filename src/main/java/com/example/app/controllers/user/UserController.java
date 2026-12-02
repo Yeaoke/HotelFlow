@@ -1,4 +1,4 @@
-package com.example.app.controllers;
+package com.example.app.controllers.user;
 
 import com.example.app.dto.auth.login.input.*;
 import com.example.app.dto.auth.login.output.*;
@@ -32,9 +32,9 @@ public class UserController {
         @Valid @RequestBody RegisterRequest request,
         HttpServletRequest http
     ) {
-        limits.check("register",http.getRemoteAddr());
+        limits.check("register", http.getRemoteAddr());
         
-        return auth.register(request,http.getRemoteAddr());
+        return auth.register(request, http.getRemoteAddr());
     }
 
     @PostMapping("/register/verify")

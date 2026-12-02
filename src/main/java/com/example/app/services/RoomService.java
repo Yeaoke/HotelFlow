@@ -52,45 +52,53 @@ public class RoomService {
 
     @Transactional
     public RoomResponse updateRoom(
-        UUID id,
+        UUID roomId,
         RoomRequest dto,
         UUID userId
     ) {
-        Room room = owned(id, userId);
-        
-        RoomMapper.apply(room,dto);
+        requireAdmin(userId);
 
+        Room room = findRoomForUpdate(roomId);
+        RoomMapper.apply(room, dto);
+        
         return RoomMapper.toDto(rooms.saveAndFlush(room));
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly = true)
     public RoomResponse getRoomById(
         UUID id
     ) {
         return RoomMapper.toDto(rooms.findById(id).orElseThrow(() -> new RoomNotFoundException("Room not found")));
     }
-    @Transactional public void deleteRoom(
-        UUID id,UUID userId
+    
+    @Transactional
+    public void deleteRoom(
+        UUID roomId,
+        UUID userId
     ) {
-        rooms.delete(owned(id,userId));
-        
+        requireAdmin(userId);
+
+        rooms.delete(findRoomForUpdate(roomId));
         rooms.flush();
     }
 
-    private Room owned(
-        UUID id,
-        UUID userId
-    ) {
-        Room room = rooms.findByIdForUpdate(id).orElseThrow(() -> new RoomNotFoundException("Room not found"));
-
-        if (!room.getOwner().getId().equals(userId)) {
-            throw new AccessDeniedException("Room belongs to another user");
-        }
-
-        return room;
+    private Room findRoomForUpdate(UUID id) {
+        return rooms.findByIdForUpdate(id)
+            .orElseThrow(() -> new RoomNotFoundException("Room not found"));
     }
 
-    @Transactional(readOnly=true)
+    private User requireAdmin(UUID userId) {
+        User user = users.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        if (user.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException("Administrator role required");
+        }
+
+        return user;
+    }
+
+    @Transactional(readOnly = true)
     public PageResponse<RoomResponse> search(
         int page,
         int size,

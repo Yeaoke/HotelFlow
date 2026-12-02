@@ -26,11 +26,11 @@ public class JwtFilter extends OncePerRequestFilter {
         HttpServletRequest request
     ) {
         return "POST".equals(request.getMethod()) && java.util.Set.of(
-            "/api/auth/login",
-            "/api/auth/register",
-            "/api/auth/register/verify",
-            "/api/auth/register/resend",
-            "/api/auth/refresh"
+            "/auth/login",
+            "/auth/register",
+            "/auth/register/verify",
+            "/auth/register/resend",
+            "/auth/refresh"
         ).contains(request.getServletPath());
     }
 

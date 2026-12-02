@@ -36,6 +36,7 @@ public class User implements UserDetails {
     @Column(name = "password", nullable = false)
     private String password;
 
+    @Column(name = "user_type", nullable = false)
     @Enumerated(EnumType.STRING)
     private UserRole role;
 

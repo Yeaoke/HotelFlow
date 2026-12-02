@@ -1,4 +1,4 @@
-package com.example.app.controllers;
+package com.example.app.controllers.user;
 
 import com.example.app.dto.review.input.ReviewRequest;
 import com.example.app.dto.review.output.ReviewResponse;
@@ -28,7 +28,13 @@ public class ReviewController {
     ) {
         var result = service.createReview(dto,reservationId,CurrentUser.id(auth));
 
-        return ResponseEntity.created(java.net.URI.create("/api/reservations/"+reservationId+"/reviews/"+result.id())).body(result);
+        return ResponseEntity.created(
+            java.net.URI.create(
+                "/reservations/" + 
+                reservationId + 
+                "/reviews/" + 
+                result.id())
+        ).body(result);
     }
     
     @GetMapping("/{reviewId}")

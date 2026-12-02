@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -6,9 +7,47 @@ import path from 'node:path';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const port = Number(process.env.PORT || 5173);
+const backend = new URL(process.env.HOTELFLOW_BACKEND_URL || 'http://127.0.0.1:8080');
+const transport = backend.protocol === 'https:' ? https : http;
+const apiPath = /^\/(rooms|auth|reservations|admin)(\/|$)/;
+
+function proxyRequest(req, res, url) {
+  const headers = {};
+  for (const name of ['host', 'origin', 'accept', 'authorization', 'content-type', 'content-length']) {
+    if (req.headers[name] !== undefined) headers[name] = req.headers[name];
+  }
+  const upstream = transport.request(backend, {
+    method: req.method,
+    path: url.pathname + url.search,
+    headers,
+    timeout: 15000
+  }, response => {
+    res.writeHead(response.statusCode, response.headers);
+    response.on('error', () => res.destroy());
+    response.pipe(res);
+  });
+  upstream.on('timeout', () => upstream.destroy(new Error('Backend response timed out')));
+  upstream.on('error', () => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ message: 'Сервер HotelFlow недоступен. Проверьте запуск backend.' }));
+  });
+  res.on('close', () => {
+    if (!res.writableFinished) upstream.destroy();
+  });
+  req.pipe(upstream);
+}
+
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://127.0.0.1');
+    if (apiPath.test(url.pathname)) {
+      proxyRequest(req, res, url);
+      return;
+    }
     const pathname = decodeURIComponent(url.pathname);
     const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
     const relative = path.relative(root, file);

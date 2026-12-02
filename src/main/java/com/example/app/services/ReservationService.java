@@ -6,6 +6,7 @@ import com.example.app.dto.reservation.output.ReservationResponse;
 import com.example.app.exceptions.*;
 import com.example.app.models.main.*;
 import com.example.app.repos.main.*;
+import com.example.app.security.UserRole.UserRole;
 import com.example.app.mappers.ReservationMapper;
 import com.example.app.policies.*;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,7 @@ public class ReservationService {
     ) {
         ReservationPolicy.validateDates(dto);
 
-        Reservation r = ownedLocked(id,userId);
+        Reservation r = ownedLocked(id, userId);
 
         ReservationPolicy.requireEditable(r);
 
@@ -88,39 +89,31 @@ public class ReservationService {
         ReservationStatus status,
         UUID userId
     ) {
-        Reservation r = ownedLocked(id,userId);
+        User admin = users.findById(userId).orElseThrow(
+            () -> new UserNotFoundException("User not found")
+        );
 
-        ReservationPolicy.transition(r,status);
-
-        lockRoom(r.getRoomId());
-
-        if (status == ReservationStatus.APPROVED && r.getStatus() != status && !reservations.isRoomAvailableForPeriodWithReservation(
-                                                                                                id,
-                                                                                                r.getRoom(),
-                                                                                                r.getStartDate(),
-                                                                                                r.getEndDate()
-                                                                                            )) {
-            throw new RoomAlreadyReservedException("Room is already reserved");
+        if (admin.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException("No such access");
         }
 
-        r.setStatus(status);
 
-        return ReservationMapper.toDto(reservations.saveAndFlush(r));
+        return changeStatus(findLocked(id), status);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly = true)
     public ReservationResponse getReservationById(
         UUID id,
         UUID userId
     ) {
         Reservation r = reservations.findById(id).orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
 
-        checkOwner(r,userId);
+        checkOwner(r, userId);
         
         return ReservationMapper.toDto(r);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly = true)
     public List<ReservationResponse> getAllReservations(
         UUID userId
     ) {
@@ -131,16 +124,45 @@ public class ReservationService {
         UUID id,
         UUID userId
     ) {
-        updateReservationStatus(id,ReservationStatus.CANCELED,userId);
+        changeStatus(ownedLocked(id, userId), ReservationStatus.CANCELED);
+    }
+
+    private Reservation findLocked(UUID id) {
+        return reservations.findByIdForUpdate(id)
+            .orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
+    }
+
+    private ReservationResponse changeStatus(
+        Reservation reservation,
+        ReservationStatus status
+    ) {
+        ReservationPolicy.transition(reservation, status);
+
+        Room room = lockRoom(reservation.getRoomId());
+
+        if (status == ReservationStatus.APPROVED
+            && reservation.getStatus() != status
+            && !reservations.isRoomAvailableForPeriodWithReservation(
+                                                                        reservation.getId(),
+                                                                        room, 
+                                                                        reservation.getStartDate(), 
+                                                                        reservation.getEndDate()
+                                                                    )
+            ) {
+            throw new RoomAlreadyReservedException("Room is already reserved");
+        } 
+
+        reservation.setStatus(status);
+        return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
     }
 
     private Reservation ownedLocked(
         UUID id,
         UUID userId
     ) {
-        Reservation r = reservations.findByIdForUpdate(id).orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
+        Reservation r = findLocked(id);
 
-        checkOwner(r,userId);
+        checkOwner(r, userId);
 
         return r;
     }

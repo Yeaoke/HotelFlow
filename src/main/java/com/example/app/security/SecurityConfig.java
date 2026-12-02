@@ -42,34 +42,34 @@ public class SecurityConfig {
                 ).hasRole("ADMIN")
                 .requestMatchers(
                     HttpMethod.POST,
-                    "/api/auth/register",
-                    "/api/auth/register/verify",
-                    "/api/auth/register/resend",
-                    "/api/auth/login",
-                    "/api/auth/refresh"
+                    "/auth/register",
+                    "/auth/register/verify",
+                    "/auth/register/resend",
+                    "/auth/login",
+                    "/auth/refresh"
                 ).permitAll()
                 .requestMatchers(
                     HttpMethod.PUT,
-                    "/api/rooms/**"
+                    "/rooms/**"
                 ).hasRole("ADMIN")
                 .requestMatchers(
                     HttpMethod.GET,
-                    "/api/rooms",
-                    "/api/rooms/**",
+                    "/rooms",
+                    "/rooms/**",
                     "/actuator/health",
                     "/actuator/health/liveness",
                     "/actuator/health/readiness"
                 ).permitAll()
                 .requestMatchers(
                     HttpMethod.DELETE,
-                    "/api/rooms/**"
+                    "/rooms/**"
                 ).hasRole("ADMIN")
                 .requestMatchers(
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"
                 ).permitAll()
-                .requestMatchers("/actuator/**", "/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/actuator/**", "/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(e -> e
@@ -101,8 +101,7 @@ public class SecurityConfig {
         var config = new CorsConfiguration();
 
         config.setAllowedOrigins(List.of(
-            "http://127.0.0.1:5173",
-            "http://localhost:5173"
+            "http://127.0.0.1:5173"
         ));
 
         config.setAllowedMethods(
@@ -127,7 +126,7 @@ public class SecurityConfig {
 
         var source = new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/api/**", config);
+        source.registerCorsConfiguration("/**", config);
 
         return source;
     }

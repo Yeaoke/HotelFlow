@@ -1,4 +1,4 @@
-package com.example.app.controllers;
+package com.example.app.controllers.user;
 
 import com.example.app.dto.ReservationStatus;
 import com.example.app.dto.reservation.input.ReservationRequest;
@@ -43,7 +43,11 @@ public class ReservationController {
     ) {
         var result = service.createReservation(dto,CurrentUser.id(auth));
 
-        return ResponseEntity.created(java.net.URI.create("/api/reservations/"+result.id())).body(result);
+        return ResponseEntity.created(
+            java.net.URI.create(
+                "/reservations/" + 
+                result.id())
+        ).body(result);
     }
     
     @PutMapping("/{id}")
