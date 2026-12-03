@@ -9,6 +9,9 @@ import java.time.temporal.ChronoUnit;
 
 public final class ReservationPolicy {
 
+    public static final String HOTEL_TIME_ZONE = "Europe/Moscow";
+    public static final ZoneId HOTEL_ZONE = ZoneId.of(HOTEL_TIME_ZONE);
+
     private ReservationPolicy() {}
 
     public static void validateDates(
@@ -20,7 +23,7 @@ public final class ReservationPolicy {
         
         long nights = ChronoUnit.DAYS.between(d.start_date(),d.end_date());
 
-        if (d.start_date().isBefore(LocalDate.now()) || nights < 1 || nights > 30) {
+        if (d.start_date().isBefore(LocalDate.now(HOTEL_ZONE)) || nights < 1 || nights > 30) {
             throw new DaysAmountException("Booking must start today or later and last 1 to 30 nights");
         }
     }
@@ -28,7 +31,7 @@ public final class ReservationPolicy {
     public static void requireEditable(
         Reservation r
     ) {
-        if ((r.getStatus() != ReservationStatus.PENDING && r.getStatus() != ReservationStatus.APPROVED) || r.getStartDate().isBefore(LocalDate.now())) {
+        if ((r.getStatus() != ReservationStatus.REQUESTED && r.getStatus() != ReservationStatus.APPROVED) || r.getStartDate().isBefore(LocalDate.now(HOTEL_ZONE))) {
             throw new ConflictException("This reservation can no longer be changed");
         }
     }
@@ -44,7 +47,13 @@ public final class ReservationPolicy {
             return;
         }
         
-        if (target == ReservationStatus.COMPLETED && r.getStatus() == ReservationStatus.APPROVED && !r.getEndDate().isAfter(LocalDate.now())) {
+        if (target == ReservationStatus.COMPLETED
+            && (r.getStatus() == ReservationStatus.APPROVED || r.getStatus() == ReservationStatus.ACTIVE)
+            && !r.getEndDate().isAfter(LocalDate.now(HOTEL_ZONE))) {
+            return;
+        }
+
+        if (target == ReservationStatus.CANCELED && r.getStatus() == ReservationStatus.PENDING) {
             return;
         }
         
@@ -53,7 +62,7 @@ public final class ReservationPolicy {
         if (target == ReservationStatus.CANCELED) {
             return;
         }
-        if (r.getStatus() == ReservationStatus.PENDING && target == ReservationStatus.APPROVED) {
+        if (r.getStatus() == ReservationStatus.REQUESTED && target == ReservationStatus.APPROVED) {
             return;
         }
         
@@ -63,7 +72,7 @@ public final class ReservationPolicy {
     public static void requireReviewable(
         Reservation r
     ) {
-        if ((r.getStatus()!=ReservationStatus.APPROVED && r.getStatus()!=ReservationStatus.COMPLETED) || r.getEndDate().isAfter(LocalDate.now())) {
+        if (r.getStatus() != ReservationStatus.COMPLETED) {
             throw new ConflictException("A review requires a completed stay");
         }
     }

@@ -48,6 +48,12 @@ public class Room {
     @Column(name = "price")
     private Long price;
 
+    @Column(name = "capacity", nullable = false)
+    private int capacity = 1;
+
+    @Column(name = "image_url", length = 512)
+    private String imageUrl;
+
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false, referencedColumnName = "id")
     private User owner;

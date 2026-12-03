@@ -38,5 +38,13 @@ public record RoomRequest(
     @NotNull
     @DecimalMin("-180")
     @DecimalMax("180")
-    Double longitude
+    Double longitude,
+
+    @Positive
+    Integer capacity,
+
+    @Size(max = 512)
+    @Pattern(regexp = "(?:/room-images/[A-Za-z0-9._-]+\\.(?i:webp|jpe?g|png))?",
+        message = "Use a JPG, PNG or WebP path under /room-images/")
+    String imageUrl
 ) {}

@@ -42,6 +42,7 @@ public class AdminReservationController {
     public PageResponse<ReservationResponse> listReservations(
         @RequestParam(name = "page", defaultValue = "0") int page,
         @RequestParam(name = "size", defaultValue = "20") int size,
+        @RequestParam(name = "view", defaultValue = "all") String view,
         @RequestParam(name = "status", required = false) ReservationStatus status,
         @RequestParam(name = "roomId", required = false) UUID roomId,
         @RequestParam(name = "checkIn", required = false)
@@ -54,6 +55,14 @@ public class AdminReservationController {
         }
 
         PageRequest pageable = PageRequest.of(page, size);
+        List<ReservationStatus> visibleStatuses = switch (view) {
+            case "all" -> List.of();
+            case "active" -> List.of(ReservationStatus.PENDING, ReservationStatus.REQUESTED,
+                ReservationStatus.APPROVED, ReservationStatus.ACTIVE);
+            case "archive" -> List.of(ReservationStatus.COMPLETED, ReservationStatus.CANCELED,
+                ReservationStatus.FREE);
+            default -> throw new IllegalArgumentException("Invalid reservation view");
+        };
 
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
 
@@ -62,7 +71,7 @@ public class AdminReservationController {
         var reservation = query.from(Reservation.class);
         
         query.select(reservation)
-            .where(filters(cb, reservation, status, roomId, checkIn, checkOut))
+            .where(filters(cb, reservation, visibleStatuses, status, roomId, checkIn, checkOut))
             .orderBy(cb.asc(reservation.get("startDate")), cb.asc(reservation.get("id")));
 
         List<ReservationResponse> content = entityManager.createQuery(query)
@@ -78,7 +87,7 @@ public class AdminReservationController {
         var countRoot = countQuery.from(Reservation.class);
         
         countQuery.select(cb.count(countRoot))
-            .where(filters(cb, countRoot, status, roomId, checkIn, checkOut));
+            .where(filters(cb, countRoot, visibleStatuses, status, roomId, checkIn, checkOut));
 
         long total = entityManager.createQuery(countQuery).getSingleResult();
         
@@ -109,12 +118,16 @@ public class AdminReservationController {
     private static Predicate[] filters(
         CriteriaBuilder cb,
         Root<Reservation> reservation,
+        List<ReservationStatus> visibleStatuses,
         ReservationStatus status,
         UUID roomId,
         LocalDate checkIn,
         LocalDate checkOut
     ) {
         List<Predicate> filters = new ArrayList<>();
+        if (!visibleStatuses.isEmpty()) {
+            filters.add(reservation.get("status").in(visibleStatuses));
+        }
         if (status != null) {
             filters.add(cb.equal(reservation.get("status"), status));
         }

@@ -9,6 +9,7 @@ import com.example.app.repos.main.*;
 import com.example.app.security.UserRole.UserRole;
 import com.example.app.exceptions.*;
 import com.example.app.mappers.RoomMapper;
+import com.example.app.policies.ReservationPolicy;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -28,22 +30,18 @@ public class RoomService {
 
     private final RoomRepository rooms;
     private final UserRepository users;
+    private final ReservationRepository reservations;
 
     @Transactional
     public RoomResponse createRoom(
         RoomRequest dto,
         UUID userId
     ) {
+
+
         Room room = new Room();
 
-        User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException("User not found"));
-
-        if (!user.getRole().equals(UserRole.ADMIN)) {
-            log.info("Role is not admin");
-            return null;
-        }
-
-        room.setOwner(user);
+        room.setOwner(requireAdmin(userId));
 
         RoomMapper.apply(room,dto);
 
@@ -59,6 +57,14 @@ public class RoomService {
         requireAdmin(userId);
 
         Room room = findRoomForUpdate(roomId);
+        if (dto.capacity() != null && dto.capacity() < room.getCapacity()
+            && reservations.existsByRoomAndStatusInAndEndDateGreaterThanEqualAndGuestCountGreaterThan(
+                room, List.of(ReservationStatus.PENDING, ReservationStatus.REQUESTED,
+                    ReservationStatus.APPROVED, ReservationStatus.ACTIVE),
+                LocalDate.now(ReservationPolicy.HOTEL_ZONE), dto.capacity()
+            )) {
+            throw new ConflictException("The new capacity is below the guest count of an active reservation");
+        }
         RoomMapper.apply(room, dto);
         
         return RoomMapper.toDto(rooms.saveAndFlush(room));
@@ -110,7 +116,8 @@ public class RoomService {
         Long maxPrice,
         Boolean internet,
         LocalDate start,
-        LocalDate end
+        LocalDate end,
+        Integer guests
     ) {
         if (page < 0 || size < 1 || size > 100 || !Set.of("id", "price", "address", "homeType").contains(sort)) {
             throw new IllegalArgumentException("Invalid pagination or sort");
@@ -123,16 +130,23 @@ public class RoomService {
         if ((minPrice != null && minPrice < 0) || (maxPrice != null && maxPrice < 0) || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
             throw new IllegalArgumentException("Invalid price range");
         }
+        if (guests != null && guests < 1) {
+            throw new IllegalArgumentException("Guest count must be positive");
+        }
         
-        if ((start == null) != (end == null) || (start != null && (start.isBefore(LocalDate.now()) || !start.isBefore(end)))) {
+        if ((start == null) != (end == null) || (start != null && (start.isBefore(LocalDate.now(ReservationPolicy.HOTEL_ZONE)) || !start.isBefore(end)))) {
             throw new IllegalArgumentException("Supply a valid start/end date pair");
         }
         
+        Instant now = Instant.now();
         Specification<Room> filter = (root,query,cb) -> {
             List<Predicate> p = new ArrayList<>();
             
             if (homeType != null) {
                 p.add(cb.equal(root.get("homeType"), homeType));
+            }
+            if (guests != null) {
+                p.add(cb.ge(root.get("capacity"), guests));
             }
             if (address != null) {
                 p.add(cb.like(cb.lower(root.get("address")), "%" + address.toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", '\\'));
@@ -152,7 +166,16 @@ public class RoomService {
 
                 var r = occupied.from(Reservation.class);
 
-                occupied.select(r.get("id")).where(cb.equal(r.get("room"), root), cb.notEqual(r.get("status"),ReservationStatus.CANCELED), cb.lessThan(r.get("startDate"),end),cb.greaterThan(r.get("endDate"),start));
+                occupied.select(r.get("id")).where(
+                    cb.equal(r.get("room"), root),
+                    cb.not(r.get("status").in(ReservationStatus.CANCELED, ReservationStatus.FREE)),
+                    cb.or(
+                        cb.notEqual(r.get("status"), ReservationStatus.PENDING),
+                        cb.greaterThan(r.<Instant>get("holdExpiresAt"), now)
+                    ),
+                    cb.lessThan(r.get("startDate"), end),
+                    cb.greaterThan(r.get("endDate"), start)
+                );
                 
                 p.add(cb.not(cb.exists(occupied)));
             }

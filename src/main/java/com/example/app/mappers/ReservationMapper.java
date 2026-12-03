@@ -16,6 +16,8 @@ public final class ReservationMapper {
             r.getStartDate(),
             r.getEndDate(),
             r.getPrice(),
-            r.getStatus());
+            r.getStatus(),
+            r.getHoldExpiresAt(),
+            r.getGuestCount());
     }
 }

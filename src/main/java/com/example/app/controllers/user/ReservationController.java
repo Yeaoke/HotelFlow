@@ -41,13 +41,24 @@ public class ReservationController {
         @Valid @RequestBody ReservationRequest dto,
         Authentication auth
     ) {
-        var result = service.createReservation(dto,CurrentUser.id(auth));
+        return created(service.createReservation(dto, CurrentUser.id(auth)));
+    }
 
-        return ResponseEntity.created(
-            java.net.URI.create(
-                "/reservations/" + 
-                result.id())
-        ).body(result);
+    @PostMapping("/holds")
+    public ResponseEntity<ReservationResponse> createHold(
+        @Valid @RequestBody ReservationRequest dto,
+        Authentication auth
+    ) {
+        return created(service.holdRoom(dto, CurrentUser.id(auth)));
+    }
+
+    @PostMapping("/{id}/submit")
+    public ReservationResponse submitHold(@PathVariable UUID id, Authentication auth) {
+        return service.submitHold(id, CurrentUser.id(auth));
+    }
+
+    private ResponseEntity<ReservationResponse> created(ReservationResponse result) {
+        return ResponseEntity.created(java.net.URI.create("/reservations/" + result.id())).body(result);
     }
     
     @PutMapping("/{id}")

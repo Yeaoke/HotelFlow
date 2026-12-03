@@ -10,14 +10,27 @@ import com.example.app.security.UserRole.UserRole;
 import com.example.app.mappers.ReservationMapper;
 import com.example.app.policies.*;
 import lombok.RequiredArgsConstructor;
+
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
+
+    private static final Duration HOLD_DURATION = Duration.ofMinutes(10);
+    private static final List<ReservationStatus> CHECKOUT_STATUSES = List.of(
+        ReservationStatus.APPROVED, ReservationStatus.ACTIVE
+    );
 
     private final ReservationRepository reservations;
     private final UserRepository users;
@@ -28,24 +41,59 @@ public class ReservationService {
         ReservationRequest dto,
         UUID userId
     ) {
+        return create(dto, userId, ReservationStatus.REQUESTED);
+    }
+
+    @Transactional
+    public ReservationResponse holdRoom(ReservationRequest dto, UUID userId) {
+        return create(dto, userId, ReservationStatus.PENDING);
+    }
+
+    private ReservationResponse create(ReservationRequest dto, UUID userId, ReservationStatus status) {
         ReservationPolicy.validateDates(dto);
 
         User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException("User not found"));
 
         Room room = lockRoom(dto.roomId());
+        Instant now = Instant.now();
+        releaseExpiredHolds(room, now);
 
-        if (!reservations.isRoomAvailableForPeriod(room,dto.start_date(), dto.end_date())) {
+        if (!reservations.isRoomAvailableForPeriod(room, dto.start_date(), dto.end_date())) {
             throw new RoomAlreadyReservedException("Room is already reserved for these dates");
         }
 
-        Reservation r = new Reservation();
+        Reservation reservation = new Reservation();
         
-        r.setUser(user);
-        r.setStatus(ReservationStatus.APPROVED);
+        reservation.setUser(user);
+        reservation.setStatus(status);
+        if (status == ReservationStatus.PENDING) {
+            reservation.setHoldExpiresAt(now.plus(HOLD_DURATION));
+        }
 
-        apply(r,room,dto);
+        apply(reservation, room, dto);
 
-        return ReservationMapper.toDto(reservations.saveAndFlush(r));
+        return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
+    }
+
+    @Transactional
+    public ReservationResponse submitHold(UUID id, UUID userId) {
+        Reservation reservation = ownedLocked(id, userId);
+        switch (reservation.getStatus()) {
+            case REQUESTED, APPROVED, ACTIVE, COMPLETED -> {
+                return ReservationMapper.toDto(reservation);
+            }
+            case PENDING -> {
+                Instant now = Instant.now();
+                if (!reservation.getHoldExpiresAt().isAfter(now)
+                    || reservation.getStartDate().isBefore(now.atZone(ReservationPolicy.HOTEL_ZONE).toLocalDate())) {
+                    throw new ConflictException("The booking hold has expired");
+                }
+                reservation.setStatus(ReservationStatus.REQUESTED);
+                reservation.setHoldExpiresAt(null);
+                return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
+            }
+            default -> throw new ConflictException("This booking can no longer be submitted");
+        }
     }
 
     @Transactional
@@ -56,14 +104,14 @@ public class ReservationService {
     ) {
         ReservationPolicy.validateDates(dto);
 
-        Reservation r = ownedLocked(id, userId);
+        Reservation reservation = ownedLocked(id, userId);
 
-        ReservationPolicy.requireEditable(r);
+        ReservationPolicy.requireEditable(reservation);
 
-        UUID old = r.getRoomId(),
+        UUID old = reservation.getRoomId(),
         next = dto.roomId();
 
-        List<UUID> ids = new ArrayList<>(new HashSet<>(List.of(old,next)));
+        List<UUID> ids = new ArrayList<>(new HashSet<>(List.of(old, next)));
 
         ids.sort(UUID::compareTo);
 
@@ -71,16 +119,17 @@ public class ReservationService {
         for (UUID roomId : ids) {
             Room room = lockRoom(roomId);
             if (roomId.equals(next))
-                target=room;
+                target = room;
             }
 
         if (!reservations.isRoomAvailableForPeriodWithReservation(id, target, dto.start_date(), dto.end_date())) {
             throw new RoomAlreadyReservedException("Room is already reserved for these dates");
         }
+        releaseExpiredHolds(target, Instant.now());
 
-        apply(r, target, dto);
+        apply(reservation, target, dto);
 
-        return ReservationMapper.toDto(reservations.saveAndFlush(r));
+        return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
     }
 
     @Transactional
@@ -106,11 +155,11 @@ public class ReservationService {
         UUID id,
         UUID userId
     ) {
-        Reservation r = reservations.findById(id).orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
+        Reservation reservation = reservations.findById(id).orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
 
-        checkOwner(r, userId);
+        checkOwner(reservation, userId);
         
-        return ReservationMapper.toDto(r);
+        return ReservationMapper.toDto(reservation);
     }
 
     @Transactional(readOnly = true)
@@ -132,39 +181,97 @@ public class ReservationService {
             .orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
     }
 
+    @Scheduled(cron = "0 * * * * *", zone = ReservationPolicy.HOTEL_TIME_ZONE)
+    @Transactional
+    public void updateDueReservationStatuses() {
+        updateDueReservationStatuses(ZonedDateTime.now(ReservationPolicy.HOTEL_ZONE));
+    }
+
+    void updateDueReservationStatuses(ZonedDateTime hotelTime) {
+        LocalDate today = hotelTime.toLocalDate();
+        LocalDate lastDueDate = today;
+
+        if (hotelTime.toLocalTime().isBefore(LocalTime.NOON)) {
+            lastDueDate = today.minusDays(1);
+        }
+
+        var dueReservations = reservations.findAllByStatusInAndEndDateLessThanEqual(
+            CHECKOUT_STATUSES, lastDueDate
+        );
+        for (Reservation reservation : dueReservations) {
+            reservation.setStatus(ReservationStatus.COMPLETED);
+        }
+
+        for (Reservation reservation : reservations.findAllByStatusAndStartDateLessThanEqual(
+            ReservationStatus.APPROVED, today
+        )) {
+            reservation.setStatus(ReservationStatus.ACTIVE);
+        }
+
+        var expiredRequests = reservations.findAllByStatusAndStartDateBefore(
+            ReservationStatus.REQUESTED, today
+        );
+        for (Reservation reservation : expiredRequests) {
+            reservation.setStatus(ReservationStatus.CANCELED);
+        }
+
+        releaseHolds(reservations.findAllByStatusAndHoldExpiresAtLessThanEqual(
+            ReservationStatus.PENDING, hotelTime.toInstant()
+        ));
+    }
+
     private ReservationResponse changeStatus(
         Reservation reservation,
         ReservationStatus status
     ) {
         ReservationPolicy.transition(reservation, status);
 
-        Room room = lockRoom(reservation.getRoomId());
+        if (status == ReservationStatus.APPROVED && reservation.getStatus() != status) {
+            Room room = lockRoom(reservation.getRoomId());
+            releaseExpiredHolds(room, Instant.now());
+            if (!reservations.isRoomAvailableForPeriodWithReservation(
+                reservation.getId(), room, reservation.getStartDate(), reservation.getEndDate()
+            )) {
+                throw new RoomAlreadyReservedException("Room is already reserved");
+            }
+        }
 
-        if (status == ReservationStatus.APPROVED
-            && reservation.getStatus() != status
-            && !reservations.isRoomAvailableForPeriodWithReservation(
-                                                                        reservation.getId(),
-                                                                        room, 
-                                                                        reservation.getStartDate(), 
-                                                                        reservation.getEndDate()
-                                                                    )
-            ) {
-            throw new RoomAlreadyReservedException("Room is already reserved");
-        } 
-
+        if (reservation.getStatus() == ReservationStatus.PENDING && status == ReservationStatus.CANCELED) {
+            if (!reservation.getHoldExpiresAt().isAfter(Instant.now())) {
+                status = ReservationStatus.FREE;
+            }
+            reservation.setHoldExpiresAt(null);
+        }
         reservation.setStatus(status);
         return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
+    }
+
+    private void releaseExpiredHolds(Room room, Instant now) {
+        var expired = reservations.findAllByRoomAndStatusAndHoldExpiresAtLessThanEqual(
+            room, ReservationStatus.PENDING, now
+        );
+        if (!expired.isEmpty()) {
+            releaseHolds(expired);
+            reservations.flush();
+        }
+    }
+
+    private void releaseHolds(List<Reservation> expired) {
+        for (Reservation reservation : expired) {
+            reservation.setStatus(ReservationStatus.FREE);
+            reservation.setHoldExpiresAt(null);
+        }
     }
 
     private Reservation ownedLocked(
         UUID id,
         UUID userId
     ) {
-        Reservation r = findLocked(id);
+        Reservation reservation = findLocked(id);
 
-        checkOwner(r, userId);
+        checkOwner(reservation, userId);
 
-        return r;
+        return reservation;
     }
 
     private Room lockRoom(
@@ -174,23 +281,28 @@ public class ReservationService {
     }
 
     private void checkOwner(
-        Reservation r,
+        Reservation reservation,
         UUID id
     ) {
-        if (!r.getUserId().equals(id)) {
+        if (!reservation.getUserId().equals(id)) {
             throw new AccessDeniedException("Reservation belongs to another user");
         }
     }
 
     private void apply(
-        Reservation r,
+        Reservation reservation,
         Room room,
         ReservationRequest dto
     ) {
-        r.setRoom(room);
-        r.setStartDate(dto.start_date());
-        r.setEndDate(dto.end_date());
-        r.setPrice(PriceCalculator.calculate(
+        int guestCount = dto.guestCount() == null ? reservation.getGuestCount() : dto.guestCount();
+        if (guestCount < 1 || guestCount > room.getCapacity()) {
+            throw new IllegalArgumentException("Guest count must be between 1 and the room capacity (" + room.getCapacity() + ")");
+        }
+        reservation.setGuestCount(guestCount);
+        reservation.setRoom(room);
+        reservation.setStartDate(dto.start_date());
+        reservation.setEndDate(dto.end_date());
+        reservation.setPrice(PriceCalculator.calculate(
                                                 room.getPrice(),
                                                 dto.start_date(),
                                                 dto.end_date()

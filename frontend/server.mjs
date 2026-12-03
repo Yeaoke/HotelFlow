@@ -1,11 +1,13 @@
 import http from 'node:http';
 import https from 'node:https';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { isRoomImagePath } from './src/hotel.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const imageTypes = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const port = Number(process.env.PORT || 5173);
 const backend = new URL(process.env.HOTELFLOW_BACKEND_URL || 'http://127.0.0.1:8080');
 const transport = backend.protocol === 'https:' ? https : http;
@@ -49,6 +51,20 @@ http.createServer(async (req, res) => {
       return;
     }
     const pathname = decodeURIComponent(url.pathname);
+    if (isRoomImagePath(pathname)) {
+      const directory = await realpath(path.resolve(root, '../room-images'));
+      const file = await realpath(path.join(directory, path.basename(pathname)));
+      if (path.dirname(file) !== directory) {
+        res.writeHead(404); res.end('Not found'); return;
+      }
+      const content = await readFile(file);
+      res.writeHead(200, {
+        'Content-Type': imageTypes[path.extname(pathname).toLowerCase()],
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(content);
+      return;
+    }
     const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
     const relative = path.relative(root, file);
     if (relative.startsWith('..') || path.isAbsolute(relative) || !['index.html', 'config.js', 'agreement.html'].includes(relative) && !relative.startsWith('src' + path.sep)) {

@@ -26,9 +26,9 @@ public class ReviewService {
         UUID reservationId,
         UUID userId
     ) {
-        Reservation r = owned(reservationId,userId,true);
+        Reservation reservation = owned(reservationId, userId, true);
         
-        ReservationPolicy.requireReviewable(r);
+        ReservationPolicy.requireReviewable(reservation);
         
         if (dto == null || dto.rating() == null || dto.rating() < 1 || dto.rating() > 5) {
             throw new IllegalArgumentException("Rating must be between 1 and 5");
@@ -40,7 +40,7 @@ public class ReviewService {
         
         Review review = new Review();
 
-        review.setReservation(r);
+        review.setReservation(reservation);
 
         review.setRating(dto.rating());
 
@@ -84,12 +84,12 @@ public class ReviewService {
         UUID userId,
         boolean lock
     ) {
-        Reservation r = (lock?reservations.findByIdForUpdate(id):reservations.findById(id))
+        Reservation reservation = (lock?reservations.findByIdForUpdate(id):reservations.findById(id))
                     .orElseThrow(() -> new ReservationNotFoundException("Reservation not found"));
 
-        if (!r.getUserId().equals(userId)) {
+        if (!reservation.getUserId().equals(userId)) {
             throw new AccessDeniedException("Reservation belongs to another user");
         }
-        return r;
+        return reservation;
     }
 }

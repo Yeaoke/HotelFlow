@@ -39,7 +39,8 @@ public class RoomController {
         LocalDate start,
         @RequestParam(required=false)
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE)
-        LocalDate end
+        LocalDate end,
+        @RequestParam(required=false) Integer guests
     ) {
         return service.search(page,
             size,
@@ -51,7 +52,8 @@ public class RoomController {
             maxPrice,
             internet,
             start,
-            end
+            end,
+            guests
         );
     }
 

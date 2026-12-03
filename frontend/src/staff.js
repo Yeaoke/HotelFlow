@@ -1,7 +1,7 @@
 import { date, esc as e, money, statusName, today } from './utils.js';
 
 const sections = {
-  rooms: { title: 'Номера', columns: ['Номер', 'Категория', 'Цена за ночь', 'Удобства', 'Действия'], empty: 'В каталоге пока нет номеров.' },
+  rooms: { title: 'Номера', columns: ['Номер', 'Категория / вместимость', 'Цена за ночь', 'Удобства', 'Действия'], empty: 'В каталоге пока нет номеров.' },
   reservations: { title: 'Бронирования', columns: ['Бронь и гость', 'Заезд / выезд', 'Сумма', 'Статус', 'Действия'], empty: 'Бронирования не найдены.' },
   users: { title: 'Пользователи', columns: ['Имя и логин', 'Email', 'Телефон', 'Учётная запись', 'Действия'], empty: 'Пользователи не найдены.' },
   reviews: { title: 'Отзывы', columns: ['Отзыв', 'Бронирование', 'Оценка', 'Действия'], empty: 'Отзывы не найдены.' }
@@ -10,9 +10,9 @@ const sections = {
 const statusLabels = { APPROVED: 'Подтвердить', CANCELED: 'Отменить', COMPLETED: 'Завершить' };
 
 export function reservationActions(reservation, day = today()) {
-  if (reservation.status === 'APPROVED' && reservation.endDate <= day) return ['COMPLETED'];
+  if (['APPROVED', 'ACTIVE'].includes(reservation.status) && reservation.endDate <= day) return ['COMPLETED'];
   if (reservation.startDate < day) return [];
-  if (reservation.status === 'PENDING') return ['APPROVED', 'CANCELED'];
+  if (reservation.status === 'REQUESTED') return ['APPROVED', 'CANCELED'];
   if (reservation.status === 'APPROVED') return ['CANCELED'];
   return [];
 }
@@ -26,10 +26,10 @@ const actionButton = (action, id, label, danger = false) =>
 function row(resource, record, amenities) {
   const open = actionButton('open', record.id, resource === 'rooms' ? 'Редактировать' : 'Открыть');
   if (resource === 'rooms') {
-    return `<tr><td><strong>${e(record.address)}</strong></td><td>${e(record.homeType)}</td><td>${money(record.price)}</td><td><div class="amenities">${amenities(record) || '—'}</div></td><td><div class="actions">${open}${actionButton('delete', record.id, 'Удалить', true)}</div></td></tr>`;
+    return `<tr><td><strong>${e(record.address)}</strong></td><td>${e(record.homeType)}<small>До ${e(record.capacity ?? 1)} чел.</small></td><td>${money(record.price)}</td><td><div class="amenities">${amenities(record) || '—'}</div></td><td><div class="actions">${open}${actionButton('delete', record.id, 'Удалить', true)}</div></td></tr>`;
   }
   if (resource === 'reservations') {
-    return `<tr><td><strong>№ ${shortId(record.id)}</strong><small>Гость ${shortId(record.userId)} · номер ${shortId(record.roomId)}</small></td><td>${date(record.startDate)}<small>${date(record.endDate)}</small></td><td>${money(record.price)}</td><td>${badge(record.status)}</td><td>${open}</td></tr>`;
+    return `<tr><td><strong>№ ${shortId(record.id)}</strong><small>Гость ${shortId(record.userId)} · номер ${shortId(record.roomId)}</small><small>Гостей: ${e(record.guestCount ?? 1)}</small></td><td>${date(record.startDate)}<small>${date(record.endDate)}</small></td><td>${money(record.price)}</td><td>${badge(record.status)}</td><td>${open}</td></tr>`;
   }
   if (resource === 'users') {
     return `<tr><td><strong>${e(name(record))}</strong><small>${e(record.username)}</small></td><td>${e(record.email)}</td><td>${e(record.phoneNumber || '—')}</td><td>${record.role === 'ADMIN' ? 'Администратор' : 'Гость'}<small>${record.verified ? 'Email подтверждён' : 'Email ожидает подтверждения'}</small></td><td>${open}</td></tr>`;
@@ -40,7 +40,12 @@ function row(resource, record, amenities) {
 function filterForm(resource, field) {
   const idAttrs = 'placeholder="UUID" pattern="[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"';
   if (resource === 'reservations') {
-    return `<form class="staff-filters" aria-label="Фильтры бронирований"><label>Статус<select name="status"><option value="">Все статусы</option>${Object.entries(statusName).map(([key, label]) => `<option value="${key}">${e(label)}</option>`).join('')}</select></label>${field('Заезд', 'checkIn', 'date')}${field('Выезд', 'checkOut', 'date')}${field('ID номера', 'roomId', 'text', '', idAttrs)}<div class="actions"><button class="button">Найти</button><button type="reset" class="button secondary">Сбросить</button><button type="button" class="text-button" data-staff-today="checkIn">Заезды сегодня</button><button type="button" class="text-button" data-staff-today="checkOut">Выезды сегодня</button></div></form>`;
+    return `<form class="staff-filters" aria-label="Фильтры бронирований">
+      <label>Раздел<select name="view"><option value="active">Активные</option><option value="archive">Архив</option><option value="all">Все бронирования</option></select></label>
+      <label>Статус<select name="status"><option value="">Все статусы</option>${Object.entries(statusName).map(([key, label]) => `<option value="${key}">${e(label)}</option>`).join('')}</select></label>
+      ${field('Заезд', 'checkIn', 'date')}${field('Выезд', 'checkOut', 'date')}${field('ID номера', 'roomId', 'text', '', idAttrs)}
+      <div class="actions"><button class="button">Найти</button><button type="reset" class="button secondary">Сбросить</button><button type="button" class="text-button" data-staff-today="checkIn">Заезды сегодня</button><button type="button" class="text-button" data-staff-today="checkOut">Выезды сегодня</button></div>
+    </form>`;
   }
   if (resource === 'reviews') {
     return `<form class="staff-filters" aria-label="Фильтры отзывов">${field('ID бронирования', 'reservationId', 'text', '', idAttrs)}<div class="actions"><button class="button">Найти</button><button type="reset" class="button secondary">Сбросить</button></div></form>`;
@@ -62,7 +67,8 @@ export function createStaffPage({ main, modal, admin, field, dialog, loading, er
     }
 
     let page = 0;
-    let filters = {};
+    const defaultFilters = resource === 'reservations' ? { view: 'active' } : {};
+    let filters = defaultFilters;
     let requestVersion = 0;
 
     async function load(nextPage = page) {
@@ -101,7 +107,7 @@ export function createStaffPage({ main, modal, admin, field, dialog, loading, er
 
     function reservationDialog(record) {
       const actions = reservationActions(record);
-      dialog('Бронирование', `<dl class="staff-details"><dt>Бронь</dt><dd>${e(record.id)}</dd><dt>Гость</dt><dd>${e(record.userId)}</dd><dt>Номер</dt><dd>${e(record.roomId)}</dd><dt>Заезд</dt><dd>${date(record.startDate)}</dd><dt>Выезд</dt><dd>${date(record.endDate)}</dd><dt>Стоимость</dt><dd>${money(record.price)}</dd><dt>Статус</dt><dd>${badge(record.status)}</dd></dl>${actions.length ? `<div class="actions">${actions.map(status => `<button type="button" class="button ${status === 'CANCELED' ? 'secondary' : ''}" data-next-status="${status}">${statusLabels[status]}</button>`).join('')}</div>` : ''}`);
+      dialog('Бронирование', `<dl class="staff-details"><dt>Бронь</dt><dd>${e(record.id)}</dd><dt>Гость</dt><dd>${e(record.userId)}</dd><dt>Номер</dt><dd>${e(record.roomId)}</dd><dt>Заезд</dt><dd>${date(record.startDate)}</dd><dt>Выезд</dt><dd>${date(record.endDate)}</dd><dt>Гостей</dt><dd>${e(record.guestCount ?? 1)}</dd><dt>Стоимость</dt><dd>${money(record.price)}</dd><dt>Статус</dt><dd>${badge(record.status)}</dd></dl>${actions.length ? `<div class="actions">${actions.map(status => `<button type="button" class="button ${status === 'CANCELED' ? 'secondary' : ''}" data-next-status="${status}">${statusLabels[status]}</button>`).join('')}</div>` : ''}`);
       modal.querySelector('[data-next-status]')?.parentElement.addEventListener('click', event => {
         const status = event.target.closest('[data-next-status]')?.dataset.nextStatus;
         if (!actions.includes(status)) return;
@@ -168,7 +174,11 @@ export function createStaffPage({ main, modal, admin, field, dialog, loading, er
         filters = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
         load(0);
       });
-      form.addEventListener('reset', () => { filters = {}; load(0); });
+      form.addEventListener('reset', () => { filters = defaultFilters; load(0); });
+      form.elements.view?.addEventListener('change', () => {
+        form.elements.status.value = '';
+        form.requestSubmit();
+      });
       for (const button of form.querySelectorAll('[data-staff-today]')) {
         button.addEventListener('click', () => {
           form.elements.checkIn.value = '';

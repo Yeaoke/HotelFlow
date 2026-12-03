@@ -3,6 +3,7 @@
 .gitattributes
 
 target/
+room-images/
 
 .idea/
 *.iml

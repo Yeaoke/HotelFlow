@@ -20,7 +20,9 @@ public final class RoomMapper {
             r.getHasWifi(),
             r.getPrice(),
             r.getLatitude(),
-            r.getLongitude()
+            r.getLongitude(),
+            r.getCapacity(),
+            r.getImageUrl()
         );
     }
 
@@ -35,5 +37,11 @@ public final class RoomMapper {
         r.setPrice(d.price());
         r.setLatitude(d.latitude());
         r.setLongitude(d.longitude());
+        if (d.capacity() != null) {
+            r.setCapacity(d.capacity());
+        }
+        if (d.imageUrl() != null) {
+            r.setImageUrl(d.imageUrl().isEmpty() ? null : d.imageUrl());
+        }
     }
 }

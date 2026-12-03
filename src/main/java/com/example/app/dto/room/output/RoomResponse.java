@@ -23,5 +23,7 @@ public record RoomResponse(
 
     Double latitude,
     
-    Double longitude
+    Double longitude,
+    int capacity,
+    String imageUrl
 ) {}

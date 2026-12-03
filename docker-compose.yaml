@@ -68,6 +68,8 @@ services:
   frontend:
     build:
       context: ./frontend
+    volumes:
+      - ./room-images:/usr/share/nginx/html/room-images:ro
     ports:
       - "127.0.0.1:5173:80"
     depends_on:

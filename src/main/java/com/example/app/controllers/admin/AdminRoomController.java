@@ -30,7 +30,7 @@ public class AdminRoomController {
     ) {
         return roomService.search(
             page, size, "id", "asc",
-            null, null, null, null, null, null, null
+            null, null, null, null, null, null, null, null
         );
     }
 
