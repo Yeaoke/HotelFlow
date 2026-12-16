@@ -4,17 +4,34 @@
 
 ## Запуск в Docker
 
-Из корня проекта, где находятся `docker-compose.yaml` и заполненный `.env.prod`, запустите:
+Для локальной разработки скопируйте `.env.example` в `.env.dev`, задайте пароль PostgreSQL и два независимых секрета. При `SMTP_HOST=mailpit` почта доступна на [127.0.0.1:8025](http://127.0.0.1:8025).
 
 ```powershell
-docker compose --env-file .env.prod up -d --build frontend
+docker compose --env-file .env.dev --profile dev up -d --build
 ```
 
-Откройте http://127.0.0.1:5173. Nginx отдаёт файлы сайта и пересылает запросы к `/rooms`, `/auth`, `/reservations` и `/admin` в контейнер `hotelflow_app:8080`. Путь запроса сохраняется.
+Сайт откроется на [127.0.0.1:5173](http://127.0.0.1:5173). Nginx пересылает запросы к `/rooms`, `/auth`, `/reservations` и `/admin` в `hotelflow_app:8080`.
+
+### Первый запуск на сервере
+
+1. Скопируйте `.env.example` в `.env.prod`. Укажите `PROFILE=prod`, пароль PostgreSQL, отдельные случайные `SECRET_KEY` и `OTP_SECRET` (не менее 32 символов каждый), а также настройки реального SMTP. Для SMTP на порту 587 с STARTTLS задайте `SMTP_AUTH=true` и `SMTP_STARTTLS=true`. Храните `.env.prod` на сервере с доступом только для пользователя, который разворачивает приложение.
+2. Для пустой базы оставьте `FLYWAY_BASELINE_ON_MIGRATE=false`. После старта Flyway создаст и обновит таблицы. Перенесите каталог `room-images/` на сервер отдельно и назначьте первой подтверждённой учётной записи роль `ADMIN` в базе.
+3. Проверьте конфигурацию и запустите стек.
+
+```powershell
+docker compose --env-file .env.prod config --quiet
+docker compose --env-file .env.prod up -d --build --wait
+docker compose --env-file .env.prod ps
+```
+
+Подключите [домен и HTTPS](#публикация-на-домене). Через адрес сайта проверьте доставку кода на почту, вход, создание заявки гостем и подтверждение администратором. Заполните данные оператора на [странице соглашения](#страница-соглашения) перед открытием регистрации.
+
+Сохраняйте выгрузку базы и копию `room-images/` вне сервера. Для одной базы используйте `pg_dump -Fc` и проверьте восстановление через `pg_restore` в отдельную базу до обновления приложения.
 
 ## Запуск для разработки
 
-Запустите Spring Boot на порту 8080. Затем из папки frontend с Node.js 20+ выполните:
+При запуске Spring Boot на компьютере используйте адрес PostgreSQL с опубликованным портом из `.env.dev` и задайте `SMTP_HOST=127.0.0.1`, если используете Mailpit из Compose. Затем запустите frontend из его папки с Node.js 24.
+
 
 ```powershell
 node server.mjs

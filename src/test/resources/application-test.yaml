@@ -1,0 +1,30 @@
+spring:
+  data:
+    redis:
+      password: ""
+  flyway:
+    baseline-on-migrate: false
+  mail:
+    host: 127.0.0.1
+    port: 1025
+    username: ""
+    password: ""
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+            required: false
+
+security:
+  jwt:
+    secret_key: local-test-jwt-key-not-for-production
+    access_token_expiration: 900000
+    refresh_token_expiration: 604800000
+  otp:
+    secret: local-test-otp-key-not-for-production
+
+app:
+  mail:
+    from: hotelflow@example.test
