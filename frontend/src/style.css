@@ -28,3 +28,14 @@
   border-radius: inherit;
 }
 .room-visual-large .room-photo { border-radius: 10px; }
+.room-gallery-thumbnails{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.photo-thumbnail{display:block;width:64px;height:48px;padding:2px;border:1px solid var(--line);border-radius:5px;background:transparent;overflow:hidden;cursor:pointer}
+.photo-thumbnail[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:1px}
+.photo-thumbnail img,.room-photo-choice img{display:block;width:100%;height:100%;object-fit:cover;border-radius:3px}
+.room-photo-fields{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:5px}
+.room-photo-fields legend{padding:0 6px}
+.room-photo-fields input[type=file]{padding:6px;max-width:100%}
+.room-photo-list{display:flex;flex-wrap:wrap;gap:8px}
+.room-photo-choice img{width:80px;height:56px}
+.room-photo-choice span{display:flex;align-items:center;gap:4px}
+.room-photo-choice input[type=checkbox]{width:auto;margin:0}

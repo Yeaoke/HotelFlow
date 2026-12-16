@@ -2,12 +2,16 @@ package com.example.app.mappers;
 import com.example.app.models.main.Room;
 import com.example.app.dto.room.input.RoomRequest;
 import com.example.app.dto.room.output.RoomResponse;
+
+import java.util.List;
+import java.util.UUID;
 public final class RoomMapper {
 
     private RoomMapper() {}
 
     public static RoomResponse toDto(
-        Room r
+        Room r,
+        List<UUID> photoIds
     ) {
         return new RoomResponse(
             r.getId(),
@@ -22,7 +26,8 @@ public final class RoomMapper {
             r.getLatitude(),
             r.getLongitude(),
             r.getCapacity(),
-            r.getImageUrl()
+            r.getImageUrl(),
+            photoIds.stream().map(id -> new RoomResponse.Photo(id, "/rooms/" + r.getId() + "/photos/" + id)).toList()
         );
     }
 

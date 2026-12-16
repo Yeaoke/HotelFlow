@@ -14,7 +14,14 @@ export function createAdminApi(api) {
     remove(resource, id) {
       return api.request(path(resource, id), { method: 'DELETE', auth: true });
     },
-    saveRoom(body, id) {
+    saveRoom(room, id, files = [], removedPhotoIds = []) {
+      let body = room;
+      if (files.length || removedPhotoIds.length) {
+        body = new FormData();
+        body.append('room', new Blob([JSON.stringify(room)], { type: 'application/json' }), 'room.json');
+        for (const file of files) body.append('photos', file);
+        for (const photoId of removedPhotoIds) body.append('removedPhotoIds', photoId);
+      }
       if (id) {
         const params = new URLSearchParams({ roomId: id });
         return api.request('/admin/rooms/updateRoom?' + params, { method: 'PUT', auth: true, body });

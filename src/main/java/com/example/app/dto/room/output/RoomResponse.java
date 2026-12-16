@@ -1,5 +1,6 @@
 package com.example.app.dto.room.output;
 
+import java.util.List;
 import java.util.UUID;
 
 public record RoomResponse(
@@ -22,8 +23,11 @@ public record RoomResponse(
     Long price,
 
     Double latitude,
-    
+
     Double longitude,
     int capacity,
-    String imageUrl
-) {}
+    String imageUrl,
+    List<Photo> photos
+) {
+    public record Photo(UUID id, String url) {}
+}

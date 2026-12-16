@@ -10,17 +10,18 @@ export function createClient({ baseUrl, storage, fetcher = fetch, onSessionLost 
     storage.setItem(key, pair.refreshToken); access = pair.accessToken;
   };
   async function raw(path, { method = 'GET', body, token } = {}) {
+    const multipart = body instanceof FormData;
     let response;
     try {
       response = await fetcher(baseUrl + path, {
-        method, headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}), cache: 'no-store'
+        method, headers: { Accept: 'application/json', ...(body !== undefined && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        ...(body !== undefined ? { body: multipart ? body : JSON.stringify(body) } : {}), cache: 'no-store'
       });
     } catch { throw new ApiError(0, 'Нет соединения с сервером. Проверьте адрес API, запуск backend и настройку CORS.'); }
     const text = await response.text();
     let data; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     if (!response.ok) {
-      const messages = { 401: 'Войдите снова: сессия истекла или данные входа неверны.', 403: 'Нет доступа к этому действию.', 404: 'Объект больше не найден.', 409: 'Действие конфликтует с текущими данными. Обновите страницу.', 429: 'Слишком много запросов. Подождите минуту.', 503: 'Сервис временно недоступен. Попробуйте позже.' };
+      const messages = { 401: 'Войдите снова: сессия истекла или данные входа неверны.', 403: 'Нет доступа к этому действию.', 404: 'Объект больше не найден.', 413: 'Фотографии превышают допустимый размер.', 409: 'Действие конфликтует с текущими данными. Обновите страницу.', 429: 'Слишком много запросов. Подождите минуту.', 503: 'Сервис временно недоступен. Попробуйте позже.' };
       throw new ApiError(response.status, data?.message || messages[response.status] || `Ошибка сервера (${response.status}).`);
     }
     return data;

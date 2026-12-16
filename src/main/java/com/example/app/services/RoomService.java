@@ -16,6 +16,7 @@ import lombok.extern.log4j.Log4j2;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,21 +32,19 @@ public class RoomService {
     private final RoomRepository rooms;
     private final UserRepository users;
     private final ReservationRepository reservations;
+    private final RoomPhotoService roomPhotos;
 
     @Transactional
     public RoomResponse createRoom(
         RoomRequest dto,
-        UUID userId
+        UUID userId,
+        List<MultipartFile> photos
     ) {
-
-
         Room room = new Room();
-
         room.setOwner(requireAdmin(userId));
-
-        RoomMapper.apply(room,dto);
-
-        return RoomMapper.toDto(rooms.saveAndFlush(room));
+        RoomMapper.apply(room, dto);
+        Room saved = rooms.saveAndFlush(room);
+        return RoomMapper.toDto(saved, roomPhotos.update(saved.getId(), photos, List.of()));
     }
 
     @Transactional
@@ -53,6 +52,17 @@ public class RoomService {
         UUID roomId,
         RoomRequest dto,
         UUID userId
+    ) {
+        return updateRoom(roomId, dto, userId, List.of(), List.of());
+    }
+
+    @Transactional
+    public RoomResponse updateRoom(
+        UUID roomId,
+        RoomRequest dto,
+        UUID userId,
+        List<MultipartFile> photos,
+        List<UUID> removedPhotoIds
     ) {
         requireAdmin(userId);
 
@@ -66,17 +76,18 @@ public class RoomService {
             throw new ConflictException("The new capacity is below the guest count of an active reservation");
         }
         RoomMapper.apply(room, dto);
-        
-        return RoomMapper.toDto(rooms.saveAndFlush(room));
+        Room saved = rooms.saveAndFlush(room);
+        return RoomMapper.toDto(saved, roomPhotos.update(roomId, photos, removedPhotoIds));
     }
 
     @Transactional(readOnly = true)
     public RoomResponse getRoomById(
         UUID id
     ) {
-        return RoomMapper.toDto(rooms.findById(id).orElseThrow(() -> new RoomNotFoundException("Room not found")));
+        Room room = rooms.findById(id).orElseThrow(() -> new RoomNotFoundException("Room not found"));
+        return RoomMapper.toDto(room, roomPhotos.listIds(List.of(id)).getOrDefault(id, List.of()));
     }
-    
+
     @Transactional
     public void deleteRoom(
         UUID roomId,
@@ -126,22 +137,22 @@ public class RoomService {
         if (!Set.of("asc","desc").contains(direction.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("Sort direction must be asc or desc");
         }
-        
+
         if ((minPrice != null && minPrice < 0) || (maxPrice != null && maxPrice < 0) || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
             throw new IllegalArgumentException("Invalid price range");
         }
         if (guests != null && guests < 1) {
             throw new IllegalArgumentException("Guest count must be positive");
         }
-        
+
         if ((start == null) != (end == null) || (start != null && (start.isBefore(LocalDate.now(ReservationPolicy.HOTEL_ZONE)) || !start.isBefore(end)))) {
             throw new IllegalArgumentException("Supply a valid start/end date pair");
         }
-        
+
         Instant now = Instant.now();
         Specification<Room> filter = (root,query,cb) -> {
             List<Predicate> p = new ArrayList<>();
-            
+
             if (homeType != null) {
                 p.add(cb.equal(root.get("homeType"), homeType));
             }
@@ -176,7 +187,7 @@ public class RoomService {
                     cb.lessThan(r.get("startDate"), end),
                     cb.greaterThan(r.get("endDate"), start)
                 );
-                
+
                 p.add(cb.not(cb.exists(occupied)));
             }
             return cb.and(p.toArray(Predicate[]::new));
@@ -187,6 +198,8 @@ public class RoomService {
             ordering = ordering.and(Sort.by("id"));
         }
 
-        return PageResponse.from(rooms.findAll(filter, PageRequest.of(page,size,ordering)).map(RoomMapper::toDto));
+        Page<Room> result = rooms.findAll(filter, PageRequest.of(page, size, ordering));
+        var photoIds = roomPhotos.listIds(result.getContent().stream().map(Room::getId).toList());
+        return PageResponse.from(result.map(room -> RoomMapper.toDto(room, photoIds.getOrDefault(room.getId(), List.of()))));
     }
 }

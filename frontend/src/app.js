@@ -1,6 +1,9 @@
 import { createClient } from './api.js';
 import { createAdminApi } from './admin-api.js';
-import { categories, canManage, isRoomImagePath, roomPayload } from './hotel.js';
+import {
+  categories, canManage, MAX_ROOM_PHOTOS, MAX_ROOM_PHOTO_MB, roomPayload,
+  roomPhotoUrls, uploadedRoomPhotos, validateRoomPhotoSelection
+} from './hotel.js';
 import { createStaffPage } from './staff.js';
 import { esc as e, today, nights, validateDates, money, date, statusName } from './utils.js';
 
@@ -27,13 +30,44 @@ const scene = (room, big = false) => `<div class="scene scene-${String(room.id).
 
 function toast(message) { const box = $('#toast'); box.textContent = message; box.classList.add('visible'); clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove('visible'), 6000); }
 
-function roomImage(room, big = false) {
-  if (!isRoomImagePath(room.imageUrl)) return scene(room, big);
+const roomImageSource = src => src.startsWith('/rooms/') ? baseUrl + src : src;
+
+function roomImage(room, big = false, src = roomPhotoUrls(room)[0], index = 1) {
+  if (!src) return scene(room, big);
   return `<div class="room-visual${big ? ' room-visual-large' : ''}">
     <div aria-hidden="true">${scene(room, big)}</div>
     <img class="room-photo" data-room-photo loading="${big ? 'eager' : 'lazy'}"
-      src="${e(room.imageUrl)}" alt="${e(room.homeType + ' — ' + room.address)}">
+      src="${e(roomImageSource(src))}" alt="${e(room.homeType + ' — ' + room.address + ', фото ' + index)}">
   </div>`;
+}
+
+function roomGallery(room) {
+  const sources = roomPhotoUrls(room);
+  if (sources.length < 2) return roomImage(room, true, sources[0]);
+
+  return `<div class="room-gallery">
+    <div data-gallery-preview>${roomImage(room, true, sources[0])}</div>
+    <div class="room-gallery-thumbnails" role="group" aria-label="Фотографии номера">
+      ${sources.map((src, index) => `<button type="button" class="photo-thumbnail" data-gallery-photo="${e(src)}"
+        aria-label="Показать фото ${index + 1}" aria-pressed="${index === 0}">
+        <img src="${e(roomImageSource(src))}" alt="" loading="lazy">
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function bindRoomGallery(room) {
+  const gallery = modal.querySelector('.room-gallery');
+  if (!gallery) return;
+
+  const preview = gallery.querySelector('[data-gallery-preview]');
+  const choices = [...gallery.querySelectorAll('[data-gallery-photo]')];
+  for (const [index, choice] of choices.entries()) {
+    choice.onclick = () => {
+      preview.innerHTML = roomImage(room, true, choice.dataset.galleryPhoto, index + 1);
+      for (const button of choices) button.setAttribute('aria-pressed', String(button === choice));
+    };
+  }
 }
 
 document.addEventListener('error', event => {
@@ -137,7 +171,8 @@ async function roomDialog(id) {
   try {
     const room = await api.request('/rooms/' + encodeURIComponent(id));
     if (!modal.open || version !== dialogVersion) return;
-    dialog(e(room.homeType), `<div class="detail-grid"><div>${roomImage(room, true)}<h3>${e(room.address)}</h3><p class="muted">До ${e(room.capacity ?? 1)} гостей</p><div class="amenities detail-amenities">${amenities(room)}</div><p class="muted">Удобства указаны для выбранного номера. Проверьте даты перед подтверждением бронирования.</p><a class="text-button" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(room.latitude)}&mlon=${encodeURIComponent(room.longitude)}#map=15/${encodeURIComponent(room.latitude)}/${encodeURIComponent(room.longitude)}" target="_blank" rel="noopener noreferrer">Посмотреть на карте ↗</a></div><form id="book-form" class="booking-box stack"><p><strong class="price-large">${money(room.price)}</strong> <span class="muted">/ ночь</span></p><p class="muted">Оплата при заселении</p>${field('Заезд', 'start_date', 'date', query.start || '', `required min="${today()}"`)}${field('Выезд', 'end_date', 'date', query.end || '', `required min="${today()}"`)}${field('Гостей', 'guestCount', 'number', Number(query.guests || 1), `required min="1" max="${e(room.capacity ?? 1)}" step="1"`)}<div class="total" id="booking-total">Выберите даты проживания</div><p class="form-error" role="alert"></p><button class="button full">Начать бронирование ↗</button><p class="fine">Номер удерживается на 10 минут. Итоговую стоимость и доступность подтверждает сервер.</p></form></div>${isManager() ? `<details class="management"><summary>Управление номером</summary><div class="actions"><button class="button secondary" id="edit-room">Редактировать</button><button class="text-button danger" id="delete-room">Удалить номер</button></div></details>` : ''}`, true);
+    dialog(e(room.homeType), `<div class="detail-grid"><div>${roomGallery(room)}<h3>${e(room.address)}</h3><p class="muted">До ${e(room.capacity ?? 1)} гостей</p><div class="amenities detail-amenities">${amenities(room)}</div><p class="muted">Удобства указаны для выбранного номера. Проверьте даты перед подтверждением бронирования.</p><a class="text-button" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(room.latitude)}&mlon=${encodeURIComponent(room.longitude)}#map=15/${encodeURIComponent(room.latitude)}/${encodeURIComponent(room.longitude)}" target="_blank" rel="noopener noreferrer">Посмотреть на карте ↗</a></div><form id="book-form" class="booking-box stack"><p><strong class="price-large">${money(room.price)}</strong> <span class="muted">/ ночь</span></p><p class="muted">Оплата при заселении</p>${field('Заезд', 'start_date', 'date', query.start || '', `required min="${today()}"`)}${field('Выезд', 'end_date', 'date', query.end || '', `required min="${today()}"`)}${field('Гостей', 'guestCount', 'number', Number(query.guests || 1), `required min="1" max="${e(room.capacity ?? 1)}" step="1"`)}<div class="total" id="booking-total">Выберите даты проживания</div><p class="form-error" role="alert"></p><button class="button full">Начать бронирование ↗</button><p class="fine">Номер удерживается на 10 минут. Итоговую стоимость и доступность подтверждает сервер.</p></form></div>${isManager() ? `<details class="management"><summary>Управление номером</summary><div class="actions"><button class="button secondary" id="edit-room">Редактировать</button><button class="text-button danger" id="delete-room">Удалить номер</button></div></details>` : ''}`, true);
+    bindRoomGallery(room);
     const form = $('#book-form');
     form.oninput = () => { const n = nights(form.elements.start_date.value, form.elements.end_date.value); $('#booking-total').textContent = n >= 1 && n <= 30 ? `${n} ноч. × ${money(room.price)} = ${money(n * room.price)}` : 'Выберите от 1 до 30 ночей'; };
     form.oninput();
@@ -208,15 +243,53 @@ function holdDialog(hold) {
   };
 }
 
+function roomPhotoFields(room) {
+  const existing = uploadedRoomPhotos(room);
+  return `<fieldset class="room-photo-fields">
+    <legend>Фотографии номера</legend>
+    ${existing.length ? `<div class="room-photo-list">${existing.map((photo, index) => `
+      <label class="room-photo-choice">
+        <img src="${e(roomImageSource(photo.url))}" alt="Фото ${index + 1}" loading="lazy">
+        <span><input type="checkbox" name="removedPhotoIds" value="${e(photo.id)}"> Удалить</span>
+      </label>`).join('')}</div>` : ''}
+    <label>Загрузить фотографии
+      <input type="file" name="photos" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple>
+    </label>
+    <p class="fine">До ${MAX_ROOM_PHOTOS} снимков на номер. JPEG или PNG, до ${MAX_ROOM_PHOTO_MB} МБ каждый. Первый снимок станет обложкой.</p>
+    <p class="fine" data-photo-count aria-live="polite"></p>
+    <details><summary>Фото из папки номеров</summary>
+      ${field('Путь к фото', 'imageUrl', 'text', room.imageUrl, 'maxlength="512" placeholder="/room-images/room-204.webp"')}
+    </details>
+  </fieldset>`;
+}
+
 function roomEditor(room = {}, onSaved = renderRoute) {
   if (!isManager()) { toast('Управление номерным фондом доступно сотрудникам.'); return; }
-  dialog(room.id ? 'Редактировать номер' : 'Добавить гостиничный номер', `<form id="room-form" class="stack"><datalist id="room-categories">${categories.map(c => `<option>${e(c)}</option>`).join('')}</datalist><p class="muted">Укажите категорию и обозначение номера. Стоимость — за одну ночь в рублях.</p><div class="form-grid">${field('Категория номера', 'homeType', 'text', room.homeType, 'required maxlength="100" placeholder="Например, Стандарт" list="room-categories"')}${field('Цена за ночь, ₽', 'price', 'number', room.price, 'required min="0" step="1" max="9007199254740991"')}</div>${field('Вместимость', 'capacity', 'number', room.capacity ?? 1, 'required min="1" step="1"')}${field('Путь к фото', 'imageUrl', 'text', room.imageUrl, 'maxlength="512" placeholder="/room-images/room-204.webp"')}${field('Расположение / обозначение номера', 'address', 'text', room.address, 'required maxlength="255" placeholder="Например, Номер 204 · второй этаж"')}<div class="form-grid">${field('Широта', 'latitude', 'number', room.latitude, 'required min="-90" max="90" step="any"')}${field('Долгота', 'longitude', 'number', room.longitude, 'required min="-180" max="180" step="any"')}</div><fieldset class="checkboxes"><legend>Удобства</legend>${[['hasTV','Телевизор'],['hasInternet','Интернет'],['hasWifi','Wi-Fi'],['hasKitchen','Мини-кухня'],['hasAirCon','Кондиционер']].map(([key,label]) => `<label class="check"><input type="checkbox" name="${key}" ${room[key] ? 'checked' : ''}>${label}</label>`).join('')}</fieldset><p class="form-error" role="alert"></p><button class="button full">${room.id ? 'Сохранить изменения' : 'Добавить номер'} ↗</button></form>`, true);
-  $('#room-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => {
-    await admin.saveRoom(roomPayload(data), room.id);
-    modal.close();
-    toast('Номер сохранён.');
-    await onSaved();
-  }); };
+  dialog(room.id ? 'Редактировать номер' : 'Добавить гостиничный номер', `<form id="room-form" class="stack"><datalist id="room-categories">${categories.map(c => `<option>${e(c)}</option>`).join('')}</datalist><p class="muted">Укажите категорию и обозначение номера. Стоимость — за одну ночь в рублях.</p><div class="form-grid">${field('Категория номера', 'homeType', 'text', room.homeType, 'required maxlength="100" placeholder="Например, Стандарт" list="room-categories"')}${field('Цена за ночь, ₽', 'price', 'number', room.price, 'required min="0" step="1" max="9007199254740991"')}</div>${field('Вместимость', 'capacity', 'number', room.capacity ?? 1, 'required min="1" step="1"')}${roomPhotoFields(room)}${field('Расположение / обозначение номера', 'address', 'text', room.address, 'required maxlength="255" placeholder="Например, Номер 204 · второй этаж"')}<div class="form-grid">${field('Широта', 'latitude', 'number', room.latitude, 'required min="-90" max="90" step="any"')}${field('Долгота', 'longitude', 'number', room.longitude, 'required min="-180" max="180" step="any"')}</div><fieldset class="checkboxes"><legend>Удобства</legend>${[['hasTV','Телевизор'],['hasInternet','Интернет'],['hasWifi','Wi-Fi'],['hasKitchen','Мини-кухня'],['hasAirCon','Кондиционер']].map(([key,label]) => `<label class="check"><input type="checkbox" name="${key}" ${room[key] ? 'checked' : ''}>${label}</label>`).join('')}</fieldset><p class="form-error" role="alert"></p><button class="button full">${room.id ? 'Сохранить изменения' : 'Добавить номер'} ↗</button></form>`, true);
+  const form = $('#room-form');
+  const media = () => ({
+    files: [...form.elements.photos.files],
+    removed: [...form.querySelectorAll('[name="removedPhotoIds"]:checked')].map(input => input.value)
+  });
+  const refreshCount = () => {
+    const { files, removed } = media();
+    const count = uploadedRoomPhotos(room).length - removed.length + files.length;
+    form.querySelector('[data-photo-count]').textContent = 'После сохранения: ' + count + ' из ' + MAX_ROOM_PHOTOS;
+  };
+  form.addEventListener('change', refreshCount);
+  refreshCount();
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    submit(form, async data => {
+      const { files, removed } = media();
+      validateRoomPhotoSelection(uploadedRoomPhotos(room).length - removed.length, files);
+      await admin.saveRoom(roomPayload(data), room.id, files, removed);
+      modal.close();
+      toast('Номер сохранён.');
+      await onSaved();
+    });
+  };
 }
 
 function confirmDialog(title, description, action) {
