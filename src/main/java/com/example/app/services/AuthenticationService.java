@@ -22,6 +22,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AuthenticationService {
 
+    private static final String AGREEMENT_VERSION = "2026-11-05.1";
+
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final AuthenticationManager manager;
@@ -35,6 +37,10 @@ public class AuthenticationService {
         RegisterRequest request,
         String ip
     ) {
+        if (!AGREEMENT_VERSION.equals(request.agreementVersion())) {
+            throw new IllegalArgumentException("Версия соглашения изменилась. Обновите страницу и ознакомьтесь с новой версией.");
+        }
+
         String email=request.email().trim().toLowerCase(Locale.ROOT);
 
         if (users.existsByUsername(request.username()) || users.existsByEmail(email)) {
@@ -52,6 +58,8 @@ public class AuthenticationService {
         
         user.setPassword(passwords.encode(request.password())); user.setVerified(false);
         user.setRole(UserRole.USER);
+        user.setAgreementVersion(AGREEMENT_VERSION);
+        user.setAgreementAcceptedAt(Instant.now());
         
         users.saveAndFlush(user);
         

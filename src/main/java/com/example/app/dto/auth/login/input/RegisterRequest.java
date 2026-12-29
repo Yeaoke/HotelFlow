@@ -14,5 +14,13 @@ public record RegisterRequest(
 
     @NotBlank
     @Size(min=8,max=72)
-    String password
+    String password,
+
+    @NotNull(message = "Примите пользовательское соглашение")
+    @AssertTrue(message = "Примите пользовательское соглашение")
+    Boolean agreementAccepted,
+
+    @NotBlank(message = "Укажите версию пользовательского соглашения")
+    @Size(max = 32)
+    String agreementVersion
 ) {}

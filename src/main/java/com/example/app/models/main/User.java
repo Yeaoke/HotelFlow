@@ -1,5 +1,6 @@
 package com.example.app.models.main;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -56,6 +57,12 @@ public class User implements UserDetails {
 
     @Column(name = "isVerified", nullable = false)
     private boolean isVerified;
+
+    @Column(name = "agreement_version", length = 32, updatable = false)
+    private String agreementVersion;
+
+    @Column(name = "agreement_accepted_at", updatable = false)
+    private Instant agreementAcceptedAt;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

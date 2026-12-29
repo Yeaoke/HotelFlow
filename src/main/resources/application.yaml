@@ -53,6 +53,9 @@ spring:
       mail:
         smtp:
           auth: ${SMTP_AUTH}
+          ssl:
+            enable: ${SMTP_SSL:false}
+            checkserveridentity: true
           starttls:
             enable: ${SMTP_STARTTLS}
             required: ${SMTP_STARTTLS}

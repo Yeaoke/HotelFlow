@@ -1,5 +1,6 @@
 import { createClient } from './api.js';
 import { createAdminApi } from './admin-api.js';
+import { agreementLink } from './agreement.js';
 import {
   categories, canManage, MAX_ROOM_PHOTOS, MAX_ROOM_PHOTO_MB, roomPayload,
   roomPhotoUrls, uploadedRoomPhotos, validateRoomPhotoSelection
@@ -77,7 +78,7 @@ document.addEventListener('error', event => {
   }
 }, true);
 function account() {
-  $('#account').innerHTML = user ? `${isManager() ? '<a class="text-button host" href="#/staff">Управление гостиницей</a>' : ''}<a class="avatar-link" href="#/profile"><span class="avatar">${e((user.firstname || user.username || 'Я')[0].toUpperCase())}</span><span>${e(user.firstname || user.username)}</span></a>` : '<button class="text-button host" data-action="register">Регистрация</button><button class="button small" data-action="login">Личный кабинет <span aria-hidden="true">↗</span></button>';
+  $('#account').innerHTML = user ? `${isManager() ? '<a class="text-button" href="#/staff">Админка</a>' : ''}<a class="avatar-link" href="#/profile"><span class="avatar">${e((user.firstname || user.username || 'Я')[0].toUpperCase())}</span><span>${e(user.firstname || user.username)}</span></a>` : '<button class="text-button host" data-action="register">Регистрация</button><button class="button small" data-action="login">Личный кабинет <span aria-hidden="true">↗</span></button>';
 }
 
 function dialog(title, content, wide = false) {
@@ -100,11 +101,13 @@ async function submit(form, fn) {
 
 function authDialog(mode = 'login', next, username = '') {
   const titles = { login: 'С возвращением', register: 'Начните свою историю', verify: 'Проверьте почту' };
+  const agreementUrl = agreementLink(window.HOTELFLOW_CONFIG?.agreementUrl) || '/agreement.html';
   dialog(titles[mode], `<p class="muted">${mode === 'verify' ? 'Введите шестизначный код из письма, чтобы подтвердить аккаунт.' : 'Личный кабинет гостя гостиницы.'}</p>
     <form id="auth-form" class="stack">
       ${field('Имя пользователя', 'username', 'text', username, 'required maxlength="64" autocomplete="username" ' + (mode === 'register' ? 'pattern="[A-Za-z0-9_.\\-]{3,64}" title="От 3 до 64 латинских букв, цифр, точек, дефисов или подчёркиваний"' : ''))}
       ${mode === 'register' ? field('Email', 'email', 'email', '', 'required maxlength="254" autocomplete="email"') : ''}
       ${mode === 'verify' ? field('Код подтверждения', 'OTPCode', 'text', '', 'required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code"') : field('Пароль', 'password', 'password', '', `required ${mode === 'register' ? 'minlength="8"' : ''} maxlength="72" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}"`)}
+      ${mode === 'register' ? `<label class="check agreement-acceptance"><input type="checkbox" name="agreementAccepted" required><span>Я принимаю <a class="text-button" href="${e(agreementUrl)}" target="_blank" rel="noopener noreferrer">пользовательское соглашение</a></span></label>` : ''}
       <p class="form-error" role="alert"></p><button class="button full">${mode === 'login' ? 'Войти в аккаунт' : mode === 'register' ? 'Создать аккаунт' : 'Подтвердить email'} <span>↗</span></button>
       <div class="auth-links">${mode === 'login' ? '<button type="button" class="text-button" id="go-register">Создать аккаунт</button><button type="button" class="text-button" id="go-verify">Подтвердить email</button>' : '<button type="button" class="text-button" id="go-login">Уже есть аккаунт? Войти</button>'}${mode === 'verify' ? '<button type="button" class="text-button" id="resend">Отправить код ещё раз</button>' : ''}</div>
     </form>`);
@@ -122,7 +125,17 @@ function authDialog(mode = 'login', next, username = '') {
   $('#auth-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => {
     data.username = data.username.trim();
     if (data.password && new TextEncoder().encode(data.password).length > 72) throw new Error('Пароль должен занимать не более 72 байт UTF-8.');
-    if (mode === 'register') { await api.request('/auth/register', { method: 'POST', body: data }); authDialog('verify', next, data.username); }
+    if (mode === 'register') {
+      await api.request('/auth/register', {
+        method: 'POST',
+        body: {
+          ...data,
+          agreementAccepted: data.agreementAccepted === 'on',
+          agreementVersion: window.HOTELFLOW_CONFIG?.agreementVersion
+        }
+      });
+      authDialog('verify', next, data.username);
+    }
     else if (mode === 'verify') { await api.request('/auth/register/verify', { method: 'POST', body: data }); toast('Email подтверждён. Теперь войдите.'); authDialog('login', next, data.username); }
     else {
       await api.login(data); user = await api.request('/auth/me', { auth: true }); account(); modal.close(); toast('Рады видеть вас, ' + (user.firstname || user.username));
@@ -342,9 +355,13 @@ function profilePage() {
 
 function renderRoute() {
   routeVersion++;
-  const path = location.hash.slice(1).split('?')[0] || '/';
+  let path = location.hash.slice(1).split('?')[0] || '/';
+  if ((path === '/staff' || path.startsWith('/staff/')) && !isManager()) {
+    history.replaceState(history.state, '', '#/');
+    path = '/';
+  }
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (path === '/trips' ? 'trips' : path === '/guide' ? 'guide' : path === '/' ? 'catalog' : '')));
-  if (path === '/staff' || path.startsWith('/staff/')) staffPage(path.split('/')[2], user, isManager());
+  if (path === '/staff' || path.startsWith('/staff/')) staffPage(path.split('/')[2], user);
   else if (path === '/guide') guidePage();
   else if (path === '/trips') tripPage();
   else if (path === '/profile') profilePage();

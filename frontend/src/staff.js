@@ -54,17 +54,11 @@ function filterForm(resource, field) {
 }
 
 export function createStaffPage({ main, modal, admin, field, dialog, loading, errorBlock, submit, confirmDialog, toast, amenities, roomEditor }) {
-  return function renderStaff(tab, user, allowed) {
+  return function renderStaff(tab, user) {
     const resource = Object.hasOwn(sections, tab) ? tab : 'rooms';
     const section = sections[resource];
-    main.innerHTML = `<section class="page-shell"><div class="section-head"><h1 class="page-title">Управление гостиницей</h1>${allowed && resource === 'rooms' ? '<button class="button" data-staff-add>Добавить номер</button>' : ''}</div>${allowed ? `<nav class="staff-nav" aria-label="Управление гостиницей">${Object.entries(sections).map(([key, item]) => `<a href="#/staff/${key}"${key === resource ? ' aria-current="page"' : ''}>${item.title}</a>`).join('')}</nav>${filterForm(resource, field)}` : ''}<div id="staff-content"></div></section>`;
+    main.innerHTML = `<section class="page-shell"><div class="section-head"><h1 class="page-title">Управление гостиницей</h1>${resource === 'rooms' ? '<button class="button" data-staff-add>Добавить номер</button>' : ''}</div><nav class="staff-nav" aria-label="Управление гостиницей">${Object.entries(sections).map(([key, item]) => `<a href="#/staff/${key}"${key === resource ? ' aria-current="page"' : ''}>${item.title}</a>`).join('')}</nav>${filterForm(resource, field)}<div id="staff-content"></div></section>`;
     const content = main.querySelector('#staff-content');
-    if (!allowed) {
-      content.innerHTML = user
-        ? '<div class="empty"><h3>Раздел для сотрудников</h3><a class="button" href="#/trips">Мои бронирования</a></div>'
-        : '<div class="empty"><h3>Вход для сотрудников</h3><p>Войдите под учётной записью сотрудника гостиницы.</p><button class="button" data-action="login">Войти</button></div>';
-      return;
-    }
 
     let page = 0;
     const defaultFilters = resource === 'reservations' ? { view: 'active' } : {};

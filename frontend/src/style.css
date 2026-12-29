@@ -39,3 +39,6 @@
 .room-photo-choice img{width:80px;height:56px}
 .room-photo-choice span{display:flex;align-items:center;gap:4px}
 .room-photo-choice input[type=checkbox]{width:auto;margin:0}
+
+.check.agreement-acceptance{align-items:flex-start;white-space:normal;line-height:1.55}
+.agreement-acceptance a{text-decoration:underline;text-underline-offset:2px}

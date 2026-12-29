@@ -2,6 +2,7 @@ package com.example.app;
 
 import com.example.app.models.main.User;
 import com.example.app.repos.main.UserRepository;
+import com.example.app.repos.main.VerificationMailerRepository;
 import com.example.app.security.UserRole.UserRole;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -28,14 +30,22 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.matches;
+import static org.mockito.Mockito.verify;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "PROFILE=test")
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {"PROFILE=test", "CORS_ALLOWED_ORIGINS=http://127.0.0.1:5173,https://hotel.example.test"}
+)
 class ReservationSystemApplicationTests {
 
     private static final int REDIS_PORT = 6379;
@@ -52,6 +62,9 @@ class ReservationSystemApplicationTests {
 
     @Autowired
     private PasswordEncoder passwords;
+
+    @MockitoBean
+    private VerificationMailerRepository mailer;
 
     @Container
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine");
@@ -84,6 +97,72 @@ class ReservationSystemApplicationTests {
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.body()).contains("\"status\":\"UP\"");
         }
+    }
+
+    @Test
+    void registrationAcceptsConfiguredPublicOrigin() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            String origin = "https://hotel.example.test";
+            var allowed = client.send(request("/auth/register")
+                .header("Origin", origin)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(allowed.statusCode()).isEqualTo(400);
+            assertThat(allowed.headers().firstValue("Access-Control-Allow-Origin")).contains(origin);
+
+            var unknown = client.send(request("/auth/register")
+                .header("Origin", "https://other.example.test")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build(), HttpResponse.BodyHandlers.discarding());
+            assertThat(unknown.statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void registrationRequiresCurrentAgreementAndRecordsAcceptance() throws Exception {
+        String username = "agreement-test";
+        String email = username + "@example.test";
+        String currentVersion = "2026-11-05.1";
+        Map<String, Object> registration = new HashMap<>(Map.of(
+            "username", username, "email", email, "password", "test-agreement-password",
+            "agreementVersion", currentVersion
+        ));
+
+        try (var client = HttpClient.newHttpClient()) {
+            var missing = sendRegistration(client, registration);
+            assertThat(missing.statusCode()).isEqualTo(400);
+            assertThat(missing.body()).contains("agreementAccepted");
+
+            registration.put("agreementAccepted", false);
+            var rejected = sendRegistration(client, registration);
+            assertThat(rejected.statusCode()).isEqualTo(400);
+            assertThat(rejected.body()).contains("agreementAccepted");
+
+            registration.put("agreementAccepted", true);
+            registration.put("agreementVersion", "old-version");
+            var outdated = sendRegistration(client, registration);
+            assertThat(outdated.statusCode()).isEqualTo(400);
+            assertThat(outdated.body()).contains("Версия соглашения изменилась");
+            assertThat(users.findByUsername(username)).isEmpty();
+
+            registration.put("agreementVersion", currentVersion);
+            Instant before = Instant.now().minusSeconds(1);
+            assertThat(sendRegistration(client, registration).statusCode()).isEqualTo(201);
+            var registered = users.findByUsername(username).orElseThrow();
+            assertThat(registered.getAgreementVersion()).isEqualTo(currentVersion);
+            assertThat(registered.getAgreementAcceptedAt()).isBetween(before, Instant.now());
+            assertThat(registered.isVerified()).isFalse();
+            verify(mailer).send(eq(email), matches("[0-9]{6}"));
+        }
+    }
+
+    private HttpResponse<String> sendRegistration(HttpClient client, Map<String, Object> body) throws Exception {
+        return client.send(request("/auth/register")
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
+            .build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test

@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
@@ -29,12 +31,13 @@ public class SecurityConfig {
     private final JwtFilter filter;
 
     @Bean SecurityFilterChain securityFilterChain(
-        HttpSecurity http
+        HttpSecurity http,
+        @Qualifier("corsConfigurationSource") CorsConfigurationSource corsSource
     ) throws Exception {
         return http.csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c -> c.disable())
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .cors(cors -> cors.configurationSource(corsSource))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(
                     HttpMethod.POST,
@@ -97,12 +100,11 @@ public class SecurityConfig {
         return config.getAuthenticationManager();
     }
 
-    @Bean CorsConfigurationSource corsConfigurationSource() {
+    @Bean CorsConfigurationSource corsConfigurationSource(
+        @Value("${CORS_ALLOWED_ORIGINS:http://127.0.0.1:5173}") List<String> allowedOrigins
+    ) {
         var config = new CorsConfiguration();
-
-        config.setAllowedOrigins(List.of(
-            "http://127.0.0.1:5173"
-        ));
+        config.setAllowedOrigins(allowedOrigins);
 
         config.setAllowedMethods(
             List.of(
