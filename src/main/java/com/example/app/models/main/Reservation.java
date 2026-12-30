@@ -1,5 +1,6 @@
 package com.example.app.models.main;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -14,11 +15,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import lombok.Data;
+
 import lombok.NoArgsConstructor;
 
 @Entity
-@Data
+@lombok.Getter
+@lombok.Setter
 @NoArgsConstructor
 @Table(name = "Reservations")
 public class Reservation {
@@ -44,8 +46,15 @@ public class Reservation {
     @Column(name = "price", nullable = false)
     private Long price;
 
+    @Column(name = "guest_count", nullable = false)
+    private int guestCount = 1;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "status", nullable = false)
     private ReservationStatus status;
+
+    @Column(name = "hold_expires_at")
+    private Instant holdExpiresAt;
 
     public UUID getUserId() {
         return user.getId();
@@ -55,3 +64,5 @@ public class Reservation {
         return room.getId();
     }
 }
+
+

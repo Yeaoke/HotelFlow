@@ -1,84 +1,79 @@
 package com.example.app.security.jwt;
 
-import java.io.IOException;
-
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
-
-import com.example.app.models.main.User;
-import com.example.app.services.UserService;
-
+import com.example.app.services.AccessTokenService;
 import io.jsonwebtoken.JwtException;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.NonNull;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
+import org.springframework.stereotype.Component;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.web.filter.OncePerRequestFilter;
+import java.io.IOException;
+import java.util.UUID;
 
-@Log4j2
-@RequiredArgsConstructor
 @Component
+@RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
-    
-    public JwtService jwtService;
 
-    private UserService userService;
+    private final JwtService jwt;
 
-    public JwtFilter(JwtService jwtService, UserService userService) {
-        this.jwtService = jwtService;
-        this.userService = userService;
+    private final AccessTokenService access;
+
+    @Override protected boolean shouldNotFilter(
+        HttpServletRequest request
+    ) {
+        return "POST".equals(request.getMethod()) && java.util.Set.of(
+            "/auth/login",
+            "/auth/register",
+            "/auth/register/verify",
+            "/auth/register/resend",
+            "/auth/refresh"
+        ).contains(request.getServletPath());
     }
 
     @Override
     protected void doFilterInternal(
-        @NonNull HttpServletRequest request,
-        @NonNull HttpServletResponse response,
-        @NonNull FilterChain filterChain)
-    throws ServletException, IOException {
-        
-        final String authorizationHeader = request.getHeader("Authorization");
-        String username = null;
-        String token = null;
+        HttpServletRequest request,
+        HttpServletResponse response,
+        FilterChain chain
+    )
+            throws IOException,ServletException {
+        String header = request.getHeader("Authorization");
 
-        if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
+        if (header == null) {
+            chain.doFilter(request,response);
             return;
         }
 
-        if (authorizationHeader != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            token = authorizationHeader.substring(7);
-            try {
-                username = jwtService.extractUsername(token);
-            } catch (JwtException | IllegalArgumentException e) {
-                log.debug("Invalid JWT token", e);;
+        try {
+            if (!header.regionMatches(true, 0,"Bearer ", 0, 7)) {
+                throw new IllegalArgumentException();
             }
-        }
-
-        if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            try {
-                User user = this.userService.getUserByUsername(username);
+            String token = header.substring(7).trim();
             
-                if (jwtService.isValid(token)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                        user,
-                        null,
-                        user.getAuthorities()
-                    );
-                
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                }
-            } catch (UsernameNotFoundException e) {
-                log.debug("Username not found - {}", username);
-            }
-            filterChain.doFilter(request, response);
+            var claims = jwt.parse(token,"access");
+            
+            var user = access.authenticate(token, UUID.fromString(claims.get("sid", String.class)), UUID.fromString(claims.getSubject()));
+            
+            var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(auth);
+
+            SecurityContextHolder.setContext(context);
+        } catch (JwtException | IllegalArgumentException | AuthenticationException e) {
+            SecurityContextHolder.clearContext();
+            com.example.app.security.SecurityErrors.write(response,401,"Authentication required",request.getRequestURI());
+            return;
+        } catch (org.springframework.dao.DataAccessException e) {
+            SecurityContextHolder.clearContext();
+            com.example.app.security.SecurityErrors.write(response,503,"Authentication service unavailable", request.getRequestURI());
+            return;
         }
+        chain.doFilter(request,response);
     }
 }

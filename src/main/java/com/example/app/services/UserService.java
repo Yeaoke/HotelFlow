@@ -15,6 +15,7 @@ import com.example.app.exceptions.UserNotFoundException;
 import com.example.app.models.main.User;
 import com.example.app.repos.main.UserRepository;
 
+import com.example.app.repos.token.TokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 
@@ -24,6 +25,7 @@ import lombok.extern.log4j.Log4j2;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final TokenRepository tokens;
 
     @Transactional
     public UserUpdateResponse updateUserDetails(
@@ -41,15 +43,15 @@ public class UserService {
         User user = findUserOrThrow(userId);
 
         if (dto.firstname() != null) {
-            user.setFirstname(dto.firstname());
+            user.setFirstname(dto.firstname().isEmpty() ? null : dto.firstname().strip());
         }
 
         if (dto.lastname() != null) {
-            user.setLastname(dto.lastname());
+            user.setLastname(dto.lastname().isEmpty() ? null : dto.lastname().strip());
         }
 
         if (dto.phoneNumber() != null) {
-            user.setPhoneNumber(dto.phoneNumber());
+            user.setPhoneNumber(dto.phoneNumber().isEmpty() ? null : dto.phoneNumber().strip());
         }
 
         log.info("User updated: id={}", userId);
@@ -60,7 +62,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public UserInfoResponse getUserProfile(UUID userId) {
+    public UserInfoResponse getUserProfile(
+        UUID userId
+    ) {
         validateUserId(userId);
 
         User user = findUserOrThrow(userId);
@@ -93,13 +97,17 @@ public class UserService {
 
         User user = findUserOrThrow(id);
 
+        tokens.deleteSessionsByUserId(id);
         userRepository.delete(user);
+        userRepository.flush();
 
         log.info("User deleted: id={}", id);
     }
 
     @Transactional(readOnly = true)
-    public User getUserByUsername(String username) {
+    public User getUserByUsername(
+        String username
+    ) {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException(
                 "Username can't be null or blank"
@@ -113,7 +121,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public boolean existsByUsername(String username) {
+    public boolean existsByUsername(
+        String username
+    ) {
         if (username == null || username.isBlank()) {
             return false;
         }
@@ -122,7 +132,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public boolean existsByEmail(String email) {
+    public boolean existsByEmail(
+        String email
+    ) {
         if (email == null || email.isBlank()) {
             return false;
         }
@@ -130,25 +142,35 @@ public class UserService {
         return userRepository.existsByEmail(email);
     }
 
-    private User findUserOrThrow(UUID userId) {
+    private User findUserOrThrow(
+        UUID userId
+    ) {
         return userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException(
                 "User not found with id: " + userId
             ));
     }
 
-    private UserInfoResponse toUserInfoResponse(User user) {
+    private UserInfoResponse toUserInfoResponse(
+        User user
+    ) {
+        boolean roomManager = user.getAuthorities().stream()
+            .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+
         return new UserInfoResponse(
             user.getId(),
             user.getFirstname(),
             user.getLastname(),
             user.getUsername(),
             user.getEmail(),
-            user.getPhoneNumber()
+            user.getPhoneNumber(),
+            roomManager ? List.of("ROOM_MANAGE") : List.of()
         );
     }
 
-    private void validateUserId(UUID userId) {
+    private void validateUserId(
+        UUID userId
+    ) {
         if (userId == null) {
             throw new UserNotFoundException(
                 "User id can't be null"

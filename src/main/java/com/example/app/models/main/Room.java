@@ -10,11 +10,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import lombok.Data;
+
 import lombok.NoArgsConstructor;
 
 @Entity
-@Data
+@lombok.Getter
+@lombok.Setter
 @NoArgsConstructor
 @Table(name = "Rooms")
 public class Room {
@@ -41,8 +42,17 @@ public class Room {
     @Column(name = "has_air_con", nullable = false)
     private Boolean hasAirCon;
 
+    @Column(name = "has_wifi", nullable = false)
+    private Boolean hasWifi; 
+
     @Column(name = "price")
     private Long price;
+
+    @Column(name = "capacity", nullable = false)
+    private int capacity = 1;
+
+    @Column(name = "image_url", length = 512)
+    private String imageUrl;
 
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false, referencedColumnName = "id")
@@ -54,3 +64,4 @@ public class Room {
     @Column(name = "longitude")
     private Double longitude;
 }
+

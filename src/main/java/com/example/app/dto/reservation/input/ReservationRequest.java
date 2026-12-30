@@ -6,6 +6,7 @@ import java.util.UUID;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 public record ReservationRequest(
 
@@ -18,7 +19,10 @@ public record ReservationRequest(
 
         @NotNull(message = "end_date can't be null")
         @Future(message = "end_date must be in the future")
-        LocalDate end_date
+        LocalDate end_date,
+
+        @Positive
+        Integer guestCount
 
 ) {
 }
