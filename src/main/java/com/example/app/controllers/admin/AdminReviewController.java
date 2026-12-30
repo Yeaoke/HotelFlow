@@ -5,13 +5,11 @@ import com.example.app.dto.review.output.ReviewResponse;
 import com.example.app.exceptions.ReservationNotFoundException;
 import com.example.app.exceptions.ReviewNotFoundException;
 import com.example.app.mappers.ReviewMapper;
-import com.example.app.models.main.Reservation;
 import com.example.app.models.main.Review;
 import com.example.app.repos.main.ReservationRepository;
 import com.example.app.repos.main.ReviewRepository;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Example;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -45,14 +43,8 @@ public class AdminReviewController {
             return PageResponse.from(reviews.findAll(pageable).map(ReviewMapper::toDto));
         }
 
-        Reservation reservation = new Reservation();
-        reservation.setId(reservationId);
-
-        Review probe = new Review();
-        probe.setReservation(reservation);
-
         return PageResponse.from(
-            reviews.findAll(Example.of(probe), pageable).map(ReviewMapper::toDto)
+            reviews.findAllByReservationId(reservationId, pageable).map(ReviewMapper::toDto)
         );
     }
 

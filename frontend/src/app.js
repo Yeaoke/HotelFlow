@@ -15,11 +15,10 @@ let user = null, page = 0, rooms = [], trips = [], routeVersion = 0, query = {},
 const isManager = () => canManage(user);
 const api = createClient({ baseUrl, storage: sessionStorage, onSessionLost: () => {
   user = null;
+  trips = [];
   account();
-  if (/^#\/staff(?:[/?]|$)/.test(location.hash)) {
-    modal.close();
-    renderRoute();
-  }
+  modal.close();
+  renderRoute();
   toast('Сессия завершена. Войдите снова.');
 } });
 const admin = createAdminApi(api);
@@ -178,7 +177,7 @@ async function loadRooms() {
   } catch (error) { if (version === searchVersion && route === routeVersion) $('#room-list').innerHTML = errorBlock(error, 'reload'); }
 }
 
-async function roomDialog(id) {
+async function roomDialog(id, draft) {
   dialog('О номере', loading(), true);
   const version = dialogVersion;
   try {
@@ -187,11 +186,20 @@ async function roomDialog(id) {
     dialog(e(room.homeType), `<div class="detail-grid"><div>${roomGallery(room)}<h3>${e(room.address)}</h3><p class="muted">До ${e(room.capacity ?? 1)} гостей</p><div class="amenities detail-amenities">${amenities(room)}</div><p class="muted">Удобства указаны для выбранного номера. Проверьте даты перед подтверждением бронирования.</p><a class="text-button" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(room.latitude)}&mlon=${encodeURIComponent(room.longitude)}#map=15/${encodeURIComponent(room.latitude)}/${encodeURIComponent(room.longitude)}" target="_blank" rel="noopener noreferrer">Посмотреть на карте ↗</a></div><form id="book-form" class="booking-box stack"><p><strong class="price-large">${money(room.price)}</strong> <span class="muted">/ ночь</span></p><p class="muted">Оплата при заселении</p>${field('Заезд', 'start_date', 'date', query.start || '', `required min="${today()}"`)}${field('Выезд', 'end_date', 'date', query.end || '', `required min="${today()}"`)}${field('Гостей', 'guestCount', 'number', Number(query.guests || 1), `required min="1" max="${e(room.capacity ?? 1)}" step="1"`)}<div class="total" id="booking-total">Выберите даты проживания</div><p class="form-error" role="alert"></p><button class="button full">Начать бронирование ↗</button><p class="fine">Номер удерживается на 10 минут. Итоговую стоимость и доступность подтверждает сервер.</p></form></div>${isManager() ? `<details class="management"><summary>Управление номером</summary><div class="actions"><button class="button secondary" id="edit-room">Редактировать</button><button class="text-button danger" id="delete-room">Удалить номер</button></div></details>` : ''}`, true);
     bindRoomGallery(room);
     const form = $('#book-form');
+    if (draft) {
+      form.elements.start_date.value = draft.start_date;
+      form.elements.end_date.value = draft.end_date;
+      form.elements.guestCount.value = draft.guestCount;
+    }
     form.oninput = () => { const n = nights(form.elements.start_date.value, form.elements.end_date.value); $('#booking-total').textContent = n >= 1 && n <= 30 ? `${n} ноч. × ${money(room.price)} = ${money(n * room.price)}` : 'Выберите от 1 до 30 ночей'; };
     form.oninput();
     form.onsubmit = event => {
       event.preventDefault();
-      if (!requireUser(() => roomDialog(id))) return;
+      if (!user) {
+        const draft = Object.fromEntries(new FormData(form));
+        authDialog('login', () => roomDialog(id, draft));
+        return;
+      }
       submit(form, async data => {
         validateDates(data.start_date, data.end_date);
         const version = dialogVersion;
@@ -315,8 +323,10 @@ async function tripPage() {
   main.innerHTML = `<section class="page-shell"><div class="section-head"><div><span class="eyebrow">ЛИЧНЫЙ КАБИНЕТ ГОСТЯ</span><h1 class="page-title">Мои бронирования<span class="brand-dot">.</span></h1><p class="muted">Ближайшие заезды и история проживания.</p></div><a class="button secondary" href="#/">Выбрать номер ↗</a></div><div id="trip-list">${loading()}</div></section>`;
   if (!user) { $('#trip-list').innerHTML = `<div class="empty"><span class="empty-icon">↗</span><h3>Управляйте своими бронированиями</h3><p>Войдите, чтобы увидеть свои бронирования.</p><button class="button" data-action="login">Войти</button></div>`; return; }
   try {
-    trips = await api.request('/reservations', { auth: true });
-    if (version !== routeVersion) return;
+    const list = $('#trip-list');
+    const result = await api.request('/reservations', { auth: true });
+    if (version !== routeVersion || !list.isConnected) return;
+    trips = result;
     trips.sort((a,b) => b.startDate.localeCompare(a.startDate));
     $('#trip-list').innerHTML = trips.length ? `<div class="trip-list">${trips.map(t => {
       const holdOpen = t.status === 'PENDING' && Date.parse(t.holdExpiresAt) > Date.now();
@@ -330,8 +340,19 @@ async function tripPage() {
 
 function editTrip(id) {
   const trip = trips.find(t => t.id === id);
-  dialog('Изменить бронирование', `<form id="trip-form" class="stack">${field('Заезд', 'start_date', 'date', trip.startDate, `required min="${today()}"`)}${field('Выезд', 'end_date', 'date', trip.endDate, `required min="${today()}"`)}${field('Гостей', 'guestCount', 'number', trip.guestCount ?? 1, 'required min="1" step="1"')}<p class="muted">При изменении дат сервер пересчитает стоимость и проверит доступность номера.</p><p class="form-error" role="alert"></p><button class="button">Сохранить изменения ↗</button></form>`);
-  $('#trip-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => { validateDates(data.start_date,data.end_date); await api.request('/reservations/' + id, { method: 'PUT', auth: true, body: { roomId: trip.roomId, ...data, guestCount: Number(data.guestCount) } }); modal.close(); toast('Бронирование обновлено.'); tripPage(); }); };
+  dialog('Изменить бронирование', `<form id="trip-form" class="stack">${field('Заезд', 'start_date', 'date', trip.startDate, `required min="${today()}"`)}${field('Выезд', 'end_date', 'date', trip.endDate, `required min="${today()}"`)}${field('Гостей', 'guestCount', 'number', trip.guestCount ?? 1, 'required min="1" step="1"')}<p class="muted">При изменении дат или числа гостей мы пересчитаем стоимость и отправим заявку на повторное подтверждение.</p><p class="form-error" role="alert"></p><button class="button">Сохранить изменения ↗</button></form>`);
+  $('#trip-form').onsubmit = event => {
+    event.preventDefault();
+    submit(event.target, async data => {
+      validateDates(data.start_date, data.end_date);
+      const updated = await api.request('/reservations/' + id, {
+        method: 'PUT', auth: true, body: { roomId: trip.roomId, ...data, guestCount: Number(data.guestCount) }
+      });
+      modal.close();
+      toast(updated.status === 'REQUESTED' ? 'Заявка ожидает подтверждения.' : 'Бронирование сохранено.');
+      tripPage();
+    });
+  };
 }
 
 async function reviewsDialog(id) {
@@ -349,8 +370,8 @@ async function reviewsDialog(id) {
 function profilePage() {
   main.innerHTML = `<section class="page-shell narrow-page"><span class="eyebrow">НЕМНОГО О ВАС</span><h1 class="page-title">Личный кабинет<span class="brand-dot">.</span></h1>${user ? `<div class="profile-panel"><div class="profile-header"><span class="avatar large">${e((user.firstname || user.username)[0].toUpperCase())}</span><div><h2>${e(user.username)}</h2><p class="muted">${e(user.email)}</p></div><span class="badge approved">Email подтверждён</span></div><form id="profile-form" class="stack"><div class="form-grid">${field('Имя', 'firstname', 'text', user.firstname, 'minlength="2" maxlength="100" autocomplete="given-name"')}${field('Фамилия', 'lastname', 'text', user.lastname, 'minlength="2" maxlength="100" autocomplete="family-name"')}</div>${field('Телефон', 'phoneNumber', 'tel', user.phoneNumber, 'pattern="\\+[1-9][0-9]{1,14}" placeholder="+79991234567" autocomplete="tel"')}<p class="form-error" role="alert"></p><div class="actions"><button class="button">Сохранить профиль ↗</button><button type="button" class="text-button danger" id="logout">Выйти из аккаунта</button></div></form></div>` : `<div class="empty"><h3>Войдите в свой аккаунт</h3><p>Здесь будут ваши контактные данные.</p><button class="button" data-action="login">Войти</button></div>`}</section>`;
   if (!user) return;
-  $('#profile-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => { for (const key of Object.keys(data)) data[key] = data[key].trim() || null; await api.request('/auth/me', { method: 'PUT', auth: true, body: data }); user = await api.request('/auth/me', { auth: true }); account(); toast('Профиль сохранён.'); profilePage(); }); };
-  $('#logout').onclick = () => confirmDialog('Выйти из аккаунта?', 'Текущая сессия будет завершена.', async () => { let error; try { await api.logout(); } catch (err) { error = err; } user = null; account(); location.hash = '/'; renderRoute(); toast(error ? 'Вы вышли на этом устройстве. Сервер не подтвердил отзыв: ' + error.message : 'Вы вышли из аккаунта.'); });
+  $('#profile-form').onsubmit = event => { event.preventDefault(); submit(event.target, async data => { for (const key of Object.keys(data)) data[key] = data[key].trim(); await api.request('/auth/me', { method: 'PUT', auth: true, body: data }); user = await api.request('/auth/me', { auth: true }); account(); toast('Профиль сохранён.'); profilePage(); }); };
+  $('#logout').onclick = () => confirmDialog('Выйти из аккаунта?', 'Текущая сессия будет завершена.', async () => { let error; try { await api.logout(); } catch (err) { error = err; } user = null; trips = []; account(); location.hash = '/'; renderRoute(); toast(error ? 'Вы вышли на этом устройстве. Сервер не подтвердил отзыв: ' + error.message : 'Вы вышли из аккаунта.'); });
 }
 
 function renderRoute() {
@@ -394,6 +415,9 @@ document.addEventListener('click', async event => {
 });
 modal.addEventListener('close', () => { if (!modal.open) dialogVersion++; });
 modal.addEventListener('click', event => { if (event.target === modal) { const rect = modal.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close(); } });
+window.addEventListener('focus', () => {
+  if (user && !modal.open && location.hash === '#/trips') tripPage();
+});
 window.addEventListener('hashchange', () => { if (['#results', '#main'].includes(location.hash)) return; renderRoute(); window.scrollTo({ top: 0 }); });
 account();
 if (api.hasSession()) {
@@ -404,5 +428,5 @@ account(); renderRoute();
 
 
 function guidePage() {
-  main.innerHTML = `<section class="page-shell guide-page"><span class="eyebrow">ПРОСТОЕ БРОНИРОВАНИЕ</span><h1 class="page-title">Спланируйте проживание.<br><em>Остальное — по шагам.</em></h1><p class="muted lead">Выбор номера и управление бронированием в одном личном кабинете.</p><div class="guide-grid"><article><span>01</span><h2>Выберите номер</h2><p>Укажите даты и категорию. Поиск покажет номера, свободные на весь выбранный период.</p></article><article><span>02</span><h2>Подтвердите бронь</h2><p>Войдите в аккаунт, проверьте даты и стоимость. После успешного оформления бронирование появится в личном кабинете.</p></article><article><span>03</span><h2>Управляйте планами</h2><p>Посмотрите статус брони, измените даты до начала проживания или отмените её, если планы поменялись.</p></article></div><div class="faq"><span class="eyebrow">ПОЛЕЗНО ПЕРЕД ЗАЕЗДОМ</span><h2>Частые вопросы</h2><details><summary>На какой срок можно забронировать номер?</summary><p>От одной до 30 ночей. Дата заезда — сегодня или позже, дата выезда должна быть после даты заезда.</p></details><details><summary>Как изменить даты?</summary><p>Откройте «Мои бронирования» и нажмите «Изменить даты». Для активной брони изменение доступно до начала проживания. Стоимость пересчитывается при сохранении.</p></details><details><summary>Нужна ли регистрация?</summary><p>Просматривать номера можно без аккаунта. Для оформления бронирования зарегистрируйтесь и подтвердите email кодом из письма.</p></details><details><summary>Где находится подтверждение?</summary><p>Ваше бронирование и его актуальный статус отображаются в разделе «Мои бронирования». При ошибке оформления проверьте этот раздел перед повторной отправкой.</p></details><details><summary>Как оплачивается проживание?</summary><p>Проживание оплачивается при заселении. При оформлении заявки на сайте оплата не взимается.</p></details><details><summary>Когда можно оценить проживание?</summary><p>После даты выезда можно оставить оценку от 1 до 5 для подтверждённого или завершённого проживания.</p></details></div><a class="button" href="#/">Выбрать номер ↗</a></section>`;
+  main.innerHTML = `<section class="page-shell guide-page"><span class="eyebrow">ПРОСТОЕ БРОНИРОВАНИЕ</span><h1 class="page-title">Спланируйте проживание.<br><em>Остальное — по шагам.</em></h1><p class="muted lead">Выбор номера и управление бронированием в одном личном кабинете.</p><div class="guide-grid"><article><span>01</span><h2>Выберите номер</h2><p>Укажите даты и категорию. Поиск покажет номера, свободные на весь выбранный период.</p></article><article><span>02</span><h2>Отправьте заявку</h2><p>Войдите в аккаунт, проверьте даты и стоимость. Отправьте заявку в течение 10 минут. Администратор подтвердит её, а статус появится в «Моих бронированиях».</p></article><article><span>03</span><h2>Управляйте планами</h2><p>Посмотрите статус брони, измените даты до начала проживания или отмените её, если планы поменялись.</p></article></div><div class="faq"><span class="eyebrow">ПОЛЕЗНО ПЕРЕД ЗАЕЗДОМ</span><h2>Частые вопросы</h2><details><summary>На какой срок можно забронировать номер?</summary><p>От одной до 30 ночей. Дата заезда — сегодня или позже, дата выезда должна быть после даты заезда.</p></details><details><summary>Как изменить даты?</summary><p>Откройте «Мои бронирования» и нажмите «Изменить даты». Для активной брони изменение доступно до начала проживания. Стоимость пересчитывается при сохранении.</p></details><details><summary>Нужна ли регистрация?</summary><p>Просматривать номера можно без аккаунта. Для оформления бронирования зарегистрируйтесь и подтвердите email кодом из письма.</p></details><details><summary>Где находится подтверждение?</summary><p>Ваше бронирование и его актуальный статус отображаются в разделе «Мои бронирования». При ошибке оформления проверьте этот раздел перед повторной отправкой.</p></details><details><summary>Как оплачивается проживание?</summary><p>Проживание оплачивается при заселении. При оформлении заявки на сайте оплата не взимается.</p></details><details><summary>Когда можно оценить проживание?</summary><p>Когда бронь получит статус «Завершено», вы сможете поставить оценку от 1 до 5.</p></details></div><a class="button" href="#/">Выбрать номер ↗</a></section>`;
 }

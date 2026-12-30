@@ -84,6 +84,31 @@ class ReservationHoldTest {
     }
 
     @Test
+    void movingReservationReleasesExpiredHoldBeforeAvailabilityCheck() {
+        var booking = storedHold(Instant.now().plusSeconds(60));
+        booking.setStatus(ReservationStatus.REQUESTED);
+        booking.setHoldExpiresAt(null);
+        booking.setStartDate(checkIn.plusDays(3));
+        booking.setEndDate(checkIn.plusDays(5));
+        var expired = storedHold(Instant.now().minusSeconds(1));
+        when(reservations.findAllByRoomAndStatusAndHoldExpiresAtLessThanEqual(
+            eq(room), eq(ReservationStatus.PENDING), any(Instant.class)
+        )).thenReturn(List.of(expired));
+        when(reservations.isRoomAvailableForPeriodWithReservation(
+            booking.getId(), room, checkIn, checkIn.plusDays(2)
+        )).thenReturn(true);
+
+        var moved = service.updateReservation(booking.getId(), request(), guest.getId());
+
+        assertEquals(checkIn, moved.startDate());
+        assertEquals(ReservationStatus.FREE, expired.getStatus());
+        var order = inOrder(reservations);
+        order.verify(reservations).flush();
+        order.verify(reservations).isRoomAvailableForPeriodWithReservation(
+            booking.getId(), room, checkIn, checkIn.plusDays(2));
+    }
+
+    @Test
     void onlyOwnerCanSubmitAndRetryAnUnexpiredHold() {
         Reservation hold = storedHold(Instant.now().plusSeconds(60));
 

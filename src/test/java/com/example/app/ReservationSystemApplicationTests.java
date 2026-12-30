@@ -1,12 +1,16 @@
 package com.example.app;
 
 import com.example.app.models.main.User;
+import com.example.app.policies.ReservationPolicy;
+import com.example.app.repos.main.ReservationRepository;
+import java.time.LocalDate;
 import com.example.app.repos.main.UserRepository;
 import com.example.app.repos.main.VerificationMailerRepository;
 import com.example.app.security.UserRole.UserRole;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,7 +42,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.matches;
 import static org.mockito.Mockito.verify;
 
 @Testcontainers
@@ -59,6 +62,9 @@ class ReservationSystemApplicationTests {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private ReservationRepository reservations;
 
     @Autowired
     private PasswordEncoder passwords;
@@ -154,7 +160,15 @@ class ReservationSystemApplicationTests {
             assertThat(registered.getAgreementVersion()).isEqualTo(currentVersion);
             assertThat(registered.getAgreementAcceptedAt()).isBetween(before, Instant.now());
             assertThat(registered.isVerified()).isFalse();
-            verify(mailer).send(eq(email), matches("[0-9]{6}"));
+            var code = ArgumentCaptor.forClass(String.class);
+            verify(mailer).send(eq(email), code.capture());
+            assertThat(code.getValue()).matches("[0-9]{6}");
+            String verification = json.writeValueAsString(Map.of("username", username, "OTPCode", code.getValue()));
+            var verifyEmail = request("/auth/register/verify").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(verification)).build();
+            assertThat(client.send(verifyEmail, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(users.findByUsername(username).orElseThrow().isVerified()).isTrue();
+            assertThat(client.send(verifyEmail, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(409);
         }
     }
 
@@ -229,7 +243,141 @@ class ReservationSystemApplicationTests {
             .timeout(Duration.ofSeconds(15));
     }
 
+    @Test
+    void bookingRequiresApprovalAfterChangesAndAllowsOneReviewAfterCheckout() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            String admin = login(client, "booking-admin", UserRole.ADMIN);
+            String guest = login(client, "booking-guest", UserRole.USER);
+            String other = login(client, "booking-other", UserRole.USER);
+            var room = call(client, admin, "POST", "/admin/rooms/createRoom",
+                ROOM_JSON.replace("Photo-test", "Booking-test"), 201);
+            String roomId = room.required("id").asText();
+            LocalDate start = LocalDate.now(ReservationPolicy.HOTEL_ZONE).plusDays(3);
+            Map<String, Object> dates = new HashMap<>(Map.of(
+                "roomId", roomId, "start_date", start.toString(),
+                "end_date", start.plusDays(2).toString(), "guestCount", 2));
+            String body = json.writeValueAsString(dates);
+            var hold = call(client, guest, "POST", "/reservations/holds", body, 201);
+            assertThat(hold.required("status").asText()).isEqualTo("PENDING");
+            assertThat(hold.required("price").asLong()).isEqualTo(6000);
+            String id = hold.required("id").asText();
+            String path = "/reservations/" + id;
+            String status = "/admin/reservations/updateReservationStatus?reservationId=" + id + "&status=";
+            var reducedRoom = json.readValue(ROOM_JSON, com.fasterxml.jackson.databind.node.ObjectNode.class);
+            reducedRoom.put("capacity", 1);
+            call(client, admin, "PUT", "/admin/rooms/updateRoom?roomId=" + roomId, reducedRoom.toString(), 409);
+            call(client, other, "POST", "/reservations/holds", body, 409);
+            call(client, other, "POST", path + "/submit", null, 403);
+            call(client, other, "DELETE", path, null, 403);
+            call(client, guest, "POST", path + "/submit", null, 200);
+            call(client, guest, "POST", status + "APPROVED", null, 403);
+            call(client, admin, "POST", status + "APPROVED", null, 200);
+            var same = call(client, guest, "PUT", path, body, 200);
+            assertThat(same.required("status").asText()).isEqualTo("APPROVED");
+            dates.put("end_date", start.plusDays(3).toString());
+            var changed = call(client, guest, "PUT", path, json.writeValueAsString(dates), 200);
+            assertThat(changed.required("status").asText()).isEqualTo("REQUESTED");
+            assertThat(changed.required("price").asLong()).isEqualTo(9000);
+            call(client, admin, "POST", status + "APPROVED", null, 200);
+            call(client, admin, "POST", status + "COMPLETED", null, 409);
+            String rating = json.writeValueAsString(Map.of("rating", 5));
+            call(client, guest, "POST", path + "/reviews", rating, 409);
+
+            // Move the stay into the past in the isolated database to simulate checkout.
+            var stay = reservations.findById(UUID.fromString(id)).orElseThrow();
+            stay.setStartDate(start.minusDays(7));
+            stay.setEndDate(start.minusDays(4));
+            reservations.saveAndFlush(stay);
+            call(client, admin, "POST", status + "COMPLETED", null, 200);
+            call(client, other, "POST", path + "/reviews", rating, 403);
+            var review = call(client, guest, "POST", path + "/reviews", rating, 201);
+            call(client, guest, "POST", path + "/reviews", rating, 409);
+            var filtered = call(client, admin, "GET", "/admin/reviews?reservationId=" + id, null, 200);
+            assertThat(filtered.required("totalElements").asInt()).isEqualTo(1);
+            call(client, admin, "DELETE", "/admin/reviews/" + review.required("id").asText(), null, 204);
+            assertThat(call(client, guest, "GET", path + "/reviews", null, 200).size()).isZero();
+
+            var next = call(client, other, "POST", "/reservations/holds", body, 201);
+            call(client, other, "DELETE", "/reservations/" + next.required("id").asText(), null, 204);
+            call(client, guest, "POST", "/reservations/holds", body, 201);
+        }
+    }
+
+    private JsonNode call(HttpClient client, String token, String method, String path,
+                          String body, int expectedStatus) throws Exception {
+        var builder = request(path).header("Authorization", "Bearer " + token);
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+        }
+        var payload = body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
+        var response = client.send(builder.method(method, payload).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("%s %s: %s", method, path, response.body()).isEqualTo(expectedStatus);
+        return json.readTree(response.body());
+    }
+
+    @Test
+    void guestCanClearProfileAndAdminCanRemoveGuestWithSession() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            var guest = loginPair(client, "profile-guest", UserRole.USER);
+            String bearer = "Bearer " + guest.required("accessToken").asText();
+            for (String phone : List.of("+79991234567", "")) {
+                var update = request("/auth/me").header("Authorization", bearer)
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("phoneNumber", phone))))
+                    .build();
+                assertThat(client.send(update, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+                var saved = users.findByUsername("profile-guest").orElseThrow();
+                assertThat(saved.getPhoneNumber()).isEqualTo(phone.isEmpty() ? null : phone);
+            }
+            var userId = users.findByUsername("profile-guest").orElseThrow().getId();
+            String admin = login(client, "profile-admin", UserRole.ADMIN);
+            var delete = request("/admin/users/" + userId).header("Authorization", "Bearer " + admin)
+                .DELETE().build();
+            assertThat(client.send(delete, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            assertThat(users.existsById(userId)).isFalse();
+            assertThat(profileStatus(client, guest)).isEqualTo(401);
+            assertThat(refresh(client, guest).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void rotationAndLogoutInvalidateBothTokens() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            var original = loginPair(client, "session-guest", UserRole.USER);
+            var rotated = refresh(client, original);
+            assertThat(rotated.statusCode()).isEqualTo(200);
+            assertThat(profileStatus(client, original)).isEqualTo(401);
+            assertThat(refresh(client, original).statusCode()).isEqualTo(401);
+
+            var current = json.readTree(rotated.body());
+            assertThat(profileStatus(client, current)).isEqualTo(200);
+            var logout = request("/auth/logout")
+                .header("Authorization", "Bearer " + current.required("accessToken").asText())
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+            assertThat(client.send(logout, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            assertThat(profileStatus(client, current)).isEqualTo(401);
+            assertThat(refresh(client, current).statusCode()).isEqualTo(401);
+        }
+    }
+
+    private int profileStatus(HttpClient client, JsonNode pair) throws Exception {
+        var profile = request("/auth/me")
+            .header("Authorization", "Bearer " + pair.required("accessToken").asText()).build();
+        return client.send(profile, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private HttpResponse<String> refresh(HttpClient client, JsonNode pair) throws Exception {
+        String body = json.writeValueAsString(Map.of("refreshToken", pair.required("refreshToken").asText()));
+        return client.send(request("/auth/refresh")
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private String login(HttpClient client, String username, UserRole role) throws Exception {
+        return loginPair(client, username, role).required("accessToken").asText();
+    }
+
+    private JsonNode loginPair(HttpClient client, String username, UserRole role) throws Exception {
         String password = "test-photo-password";
         User user = new User();
         user.setUsername(username);
@@ -243,7 +391,7 @@ class ReservationSystemApplicationTests {
             .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("username", username, "password", password))))
             .build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body()).path("accessToken").asText();
+        return json.readTree(response.body());
     }
 
     private HttpResponse<String> upload(

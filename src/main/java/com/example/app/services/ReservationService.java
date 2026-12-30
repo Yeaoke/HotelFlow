@@ -108,8 +108,15 @@ public class ReservationService {
 
         ReservationPolicy.requireEditable(reservation);
 
-        UUID old = reservation.getRoomId(),
-        next = dto.roomId();
+        UUID old = reservation.getRoomId();
+        UUID next = dto.roomId();
+        boolean unchanged = old.equals(next)
+            && reservation.getStartDate().equals(dto.start_date())
+            && reservation.getEndDate().equals(dto.end_date())
+            && (dto.guestCount() == null || dto.guestCount() == reservation.getGuestCount());
+        if (unchanged) {
+            return ReservationMapper.toDto(reservation);
+        }
 
         List<UUID> ids = new ArrayList<>(new HashSet<>(List.of(old, next)));
 
@@ -118,16 +125,18 @@ public class ReservationService {
         Room target = null;
         for (UUID roomId : ids) {
             Room room = lockRoom(roomId);
-            if (roomId.equals(next))
+            if (roomId.equals(next)) {
                 target = room;
             }
+        }
 
+        releaseExpiredHolds(target, Instant.now());
         if (!reservations.isRoomAvailableForPeriodWithReservation(id, target, dto.start_date(), dto.end_date())) {
             throw new RoomAlreadyReservedException("Room is already reserved for these dates");
         }
-        releaseExpiredHolds(target, Instant.now());
 
         apply(reservation, target, dto);
+        reservation.setStatus(ReservationStatus.REQUESTED);
 
         return ReservationMapper.toDto(reservations.saveAndFlush(reservation));
     }

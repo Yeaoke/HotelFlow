@@ -12,9 +12,16 @@ import jakarta.persistence.LockModeType;
 
 public interface ReservationRepository extends JpaRepository<Reservation,UUID> {
 
-    boolean existsByRoomAndStatusInAndEndDateGreaterThanEqualAndGuestCountGreaterThan(
-        Room room, Collection<ReservationStatus> statuses, LocalDate endDate, int guestCount
-    );
+    @Query("""
+        select count(r) > 0 from Reservation r
+        where r.room = :room and r.endDate >= :today and r.guestCount > :capacity
+        and (r.status in (com.example.app.dto.ReservationStatus.REQUESTED,
+                          com.example.app.dto.ReservationStatus.APPROVED,
+                          com.example.app.dto.ReservationStatus.ACTIVE)
+             or (r.status = com.example.app.dto.ReservationStatus.PENDING and r.holdExpiresAt > :now))
+        """)
+    boolean exceedsCapacity(@Param("room") Room room, @Param("capacity") int capacity,
+                            @Param("today") LocalDate today, @Param("now") Instant now);
     
     @Query("""
         select count(r)=0 from Reservation r where r.room=:room

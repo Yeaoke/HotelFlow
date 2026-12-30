@@ -39,20 +39,38 @@ export function createClient({ baseUrl, storage, fetcher = fetch, onSessionLost 
   }
   async function request(path, options = {}) {
     if (!options.auth) return raw(path, options);
+    const version = epoch;
+    function checkSession() {
+      if (version !== epoch) throw new ApiError(401, 'Сессия завершена.');
+    }
     if (!access) await refresh();
+    checkSession();
     const used = access;
-    try { return await raw(path, { ...options, token: used }); }
-    catch (error) {
+    let result;
+    try {
+      result = await raw(path, { ...options, token: used });
+    } catch (error) {
+      checkSession();
       if (error.status !== 401) throw error;
       if (access === used) await refresh();
-      return raw(path, { ...options, token: access });
+      checkSession();
+      result = await raw(path, { ...options, token: access });
     }
+    checkSession();
+    return result;
   }
   return {
     request, hasSession: () => Boolean(access || storage.getItem(key)),
     async login(body) { const pair = await raw('/auth/login', { method: 'POST', body }); clear(); store(pair); },
     async restore() { if (storage.getItem(key)) await refresh(); },
-    async logout() { try { await request('/auth/logout', { method: 'POST', auth: true }); } finally { clear(); } },
+    async logout() {
+      const version = epoch;
+      try {
+        await request('/auth/logout', { method: 'POST', auth: true });
+      } finally {
+        if (version === epoch) clear();
+      }
+    },
     clear
   };
 }

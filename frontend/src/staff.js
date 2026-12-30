@@ -120,7 +120,7 @@ export function createStaffPage({ main, modal, admin, field, dialog, loading, er
       form.onsubmit = event => {
         event.preventDefault();
         submit(form, async body => {
-          for (const key of Object.keys(body)) body[key] = body[key].trim() || null;
+          for (const key of Object.keys(body)) body[key] = body[key].trim();
           await admin.updateUser(record.id, body);
           modal.close();
           toast('Изменения сохранены.');

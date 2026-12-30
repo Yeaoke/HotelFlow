@@ -22,6 +22,7 @@ import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -67,12 +68,9 @@ public class RoomService {
         requireAdmin(userId);
 
         Room room = findRoomForUpdate(roomId);
+        Instant now = Instant.now();
         if (dto.capacity() != null && dto.capacity() < room.getCapacity()
-            && reservations.existsByRoomAndStatusInAndEndDateGreaterThanEqualAndGuestCountGreaterThan(
-                room, List.of(ReservationStatus.PENDING, ReservationStatus.REQUESTED,
-                    ReservationStatus.APPROVED, ReservationStatus.ACTIVE),
-                LocalDate.now(ReservationPolicy.HOTEL_ZONE), dto.capacity()
-            )) {
+            && reservations.exceedsCapacity(room, dto.capacity(), now.atZone(ReservationPolicy.HOTEL_ZONE).toLocalDate(), now)) {
             throw new ConflictException("The new capacity is below the guest count of an active reservation");
         }
         RoomMapper.apply(room, dto);
@@ -130,7 +128,8 @@ public class RoomService {
         LocalDate end,
         Integer guests
     ) {
-        if (page < 0 || size < 1 || size > 100 || !Set.of("id", "price", "address", "homeType").contains(sort)) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE
+            || !Set.of("id", "price", "address", "homeType").contains(sort)) {
             throw new IllegalArgumentException("Invalid pagination or sort");
         }
 
@@ -145,8 +144,10 @@ public class RoomService {
             throw new IllegalArgumentException("Guest count must be positive");
         }
 
-        if ((start == null) != (end == null) || (start != null && (start.isBefore(LocalDate.now(ReservationPolicy.HOTEL_ZONE)) || !start.isBefore(end)))) {
-            throw new IllegalArgumentException("Supply a valid start/end date pair");
+        if ((start == null) != (end == null) || (start != null && (
+            start.isBefore(LocalDate.now(ReservationPolicy.HOTEL_ZONE)) || !start.isBefore(end)
+                || ChronoUnit.DAYS.between(start, end) > 30))) {
+            throw new IllegalArgumentException("Supply dates for a stay of 1 to 30 nights starting today or later");
         }
 
         Instant now = Instant.now();

@@ -44,6 +44,26 @@ test('late refresh cannot resurrect a cleared session', async () => {
   const refresh = api.restore(); api.clear(); resolve(json(pair));
   await assert.rejects(refresh, {status:401}); assert.equal(api.hasSession(),false);
 });
+test('a delayed response cannot replay a booking under another account', async () => {
+  let finish;
+  let bookings = 0;
+  const api = createClient({
+    baseUrl: 'http://test', storage: storage(),
+    fetcher: async (url, options) => {
+      if (url.endsWith('/login')) return json(JSON.parse(options.body));
+      bookings++;
+      return new Promise(resolve => { finish = resolve; });
+    }
+  });
+  await api.login(pair);
+  const pending = api.request('/reservations/holds', { method: 'POST', auth: true });
+  await api.login({ accessToken: 'access2', refreshToken: 'refresh2' });
+  finish(json({}, 401));
+  await assert.rejects(pending, { status: 401 });
+  assert.equal(bookings, 1);
+  assert.equal(api.hasSession(), true);
+});
+
 test('booking uses backend field names and handles empty 204 response', async () => {
   let sent;
   const api = createClient({baseUrl:'http://test',storage:storage(),fetcher:async (url,options) => { if (url.endsWith('/login')) return json(pair); sent = JSON.parse(options.body); return new Response(null,{status:204}); }});

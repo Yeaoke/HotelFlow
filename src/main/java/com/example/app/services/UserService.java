@@ -15,6 +15,7 @@ import com.example.app.exceptions.UserNotFoundException;
 import com.example.app.models.main.User;
 import com.example.app.repos.main.UserRepository;
 
+import com.example.app.repos.token.TokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 
@@ -24,6 +25,7 @@ import lombok.extern.log4j.Log4j2;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final TokenRepository tokens;
 
     @Transactional
     public UserUpdateResponse updateUserDetails(
@@ -41,15 +43,15 @@ public class UserService {
         User user = findUserOrThrow(userId);
 
         if (dto.firstname() != null) {
-            user.setFirstname(dto.firstname());
+            user.setFirstname(dto.firstname().isEmpty() ? null : dto.firstname().strip());
         }
 
         if (dto.lastname() != null) {
-            user.setLastname(dto.lastname());
+            user.setLastname(dto.lastname().isEmpty() ? null : dto.lastname().strip());
         }
 
         if (dto.phoneNumber() != null) {
-            user.setPhoneNumber(dto.phoneNumber());
+            user.setPhoneNumber(dto.phoneNumber().isEmpty() ? null : dto.phoneNumber().strip());
         }
 
         log.info("User updated: id={}", userId);
@@ -95,7 +97,9 @@ public class UserService {
 
         User user = findUserOrThrow(id);
 
+        tokens.deleteSessionsByUserId(id);
         userRepository.delete(user);
+        userRepository.flush();
 
         log.info("User deleted: id={}", id);
     }

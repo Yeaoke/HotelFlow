@@ -5,14 +5,16 @@ import jakarta.validation.constraints.Size;
 
 public record UserInfoRequest(
 
-    @Size(min = 2, max = 100)
+    @Size(max = 100)
+    @Pattern(regexp = "(?:|.*\\S.*\\S.*)")
     String firstname,
 
-    @Size(min = 2, max = 100)
+    @Size(max = 100)
+    @Pattern(regexp = "(?:|.*\\S.*\\S.*)")
     String lastname,
 
     @Pattern(
-        regexp = "^\\+[1-9]\\d{1,14}$",
+        regexp = "^(?:|\\+[1-9]\\d{1,14})$",
         message = "Phone number must be in normal format"
     )
     String phoneNumber

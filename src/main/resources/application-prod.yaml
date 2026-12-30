@@ -9,7 +9,7 @@ spring:
           auth: true
           starttls:
             enable: ${SMTP_STARTTLS:true}
-            required: true
+            required: ${SMTP_STARTTLS:true}
 
 springdoc:
   api-docs:

@@ -8,6 +8,10 @@ import java.util.*;
 
 public interface TokenRepository extends JpaRepository<RefreshToken,UUID> {
     
+    @Modifying
+    @Query("delete from RefreshToken t where t.user.id = :userId")
+    void deleteSessionsByUserId(@Param("userId") UUID userId);
+
     Optional<RefreshToken> findByTokenHash(String tokenHash);
     
     @Lock(LockModeType.PESSIMISTIC_READ)
